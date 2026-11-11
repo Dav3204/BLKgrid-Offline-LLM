@@ -1,0 +1,99 @@
+{
+  "summary": "Public preview regression: final pytest run 16/16 passed, including REAL GPT 5.4 mini/5.4, history, generation lease, both REAL Nano Banana variants, private media reads/reload, cross-user denial and deletion. Mobile UI 390x844: guest entry, draft, real streamed reply, search/persistence, Sonar error, offline entry without network, actual file-chooser imports, invalid extension/header/version, duplicate rejection and live rename exercised. Frontend testing STOPPED at a React Native error overlay. Offline Models reload also issued /api/models and selected Cloud. No provider mocks used.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "ChatScreen notices / SettingsScreen error conditional",
+        "issue": "Chat repeatedly logs 'Unexpected text node: . A text node cannot be a child of a <View>.' Expo error overlay eventually opens and blocks navigation to Models. Chat line 31 renders chat.error && Notice; when error is empty this supplies a raw empty string to View. Settings line 34 has the same unsafe pattern (code-review finding, not reached in UI).",
+        "testID": "chat-screen",
+        "priority": "CRITICAL"
+      },
+      {
+        "component": "ModelsScreen initial segment",
+        "issue": "After entering offline-only, importing/renaming a model, and reloading /models, Cloud is selected rather than On Device. The localOnly sign-in notice is visible. useState captures the pre-hydration default and never follows hydrated auth/preferences.",
+        "testID": "model-segments-0",
+        "priority": "MEDIUM"
+      }
+    ],
+    "integration_issues": [
+      {
+        "flow": "Offline-only reload",
+        "issue": "Offline entry and import actions initially make zero API calls, but reloading Models issues GET /api/models despite persisted local_only_mode. Root AuthGate renders a loading sibling without preventing Stack/screens from mounting; Models query starts before auth hydration. This breaks the requested no-/api offline-only contract; no model file/message upload was observed.",
+        "affected_testIDs": ["offline-entry-button", "models-screen", "model-segments"]
+      },
+      {
+        "flow": "Conversation model switching",
+        "issue": "Switch a persisted GPT 5.4 mini chat to Gemini Flash in the chat sheet, go back, and reopen: header reverts to GPT 5.4 mini. setModelId updates React state only; backend model_id is updated only after a successful generation, and local selection is not saved immediately either. Backend persistence AFTER successful generation passes.",
+        "affected_testIDs": ["chat-model-picker-button", "chat-select-model-gemini-flash", "chat-model-name"]
+      }
+    ],
+    "design_issues": [
+      {
+        "screen": "Models (source review + 390px preview)",
+        "issues": ["Segment Pressables have 38px minimum height (native control 36px), below the required 44px touch target."]
+      },
+      {
+        "screen": "Light theme (source review)",
+        "issues": ["Small muted text uses #8E8E93 against white, and unavailable-model text uses #FF9500 against white; these do not meet 4.5:1 contrast for small text."]
+      }
+    ],
+    "react_native_issues": [
+      {
+        "component": "ChatScreen app/chat/[id].tsx:31",
+        "issue": "React Native raw-text-in-View errors reproduced during cloud chat; RN web View implementation confirms every string child, including empty strings, triggers console.error. Visible Expo error overlay captured; navigation blocked. No application fixes made."
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_private_intelligence.py",
+    "/app/test_reports/pytest/iteration_2.xml",
+    "/app/tests/ui_cloud_iteration2.py",
+    "/app/tests/ui_offline_iteration2.py",
+    "/app/tests/cleanup_iteration2.py",
+    "/root/.emergent/automation_output/20261111_205925_52f6b7215365/console_20261111_205925.log",
+    "/root/.emergent/automation_output/20261111_205925_52f6b7215365/final_20261111_205925.jpeg",
+    "/root/.emergent/automation_output/20261111_205741_85bb10d623b0/final_20261111_205741.jpeg"
+  ],
+  "action_items": [
+    "P0: Use boolean/ternary conditionals that return null rather than empty strings under Views, including chat.error and settings error. Retest without dismissing or suppressing the RN overlay.",
+    "P1: Gate screen/query mounting until auth/preferences hydration completes; initialise/sync Models segment correctly. Recheck offline-only reload and local chat open/create for ZERO /api requests.",
+    "P1: Persist conversation model selection on selection itself for cloud and local conversations; do not require a successful send.",
+    "Increase segmented touch targets and adjust small-text contrast.",
+    "Rerun blocked UI coverage: local chat creation/reopen/disabled send, library rename persistence/removal, cloud default selection, settings/temperature/instructions, actual stop click, chat delete/cancel, UI generated-image display/reload, guest signout/cache isolation, Google managed URL, dark and 320px layouts.",
+    "Physical custom native builds are required for real GGUF inference/filesystem/airplane-mode validation and Apple sign-in; Google consent needs a human. Sonar intentionally remains unavailable without the skipped key. Before enabling it, check current Perplexity migration guidance for the legacy Sonar endpoint."
+  ],
+  "critical_code_review_comments": [
+    "AuthGate returns LoadingScreen alongside Stack rather than withholding screen mounting; offline-only auth hydration can race cloud queries.",
+    "Models useState segment depends on prefs/localOnly only at first render, before hydration.",
+    "Chat setModelId is a bare state setter; no persistent update endpoint/save occurs on model selection. Backend only records changed model after completed generation.",
+    "String && JSX conditional under a View produces a raw string when empty; replace with !!string or a ternary returning null.",
+    "Native runtime and browser runtime are separated honestly; inspected localReply has no remote fallback. Actual inference remains unverified.",
+    "Provider text history is reversed to chronological order and supplied once with a unique LLM session; real two-turn codeword recall passes, but provider request contents were not intercepted.",
+    "Perplexity docs search describes /v1/sonar as a legacy compatibility endpoint and recommends Agent API migration; live sourcing cannot be verified with the key absent."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_backend.py (obsolete test file removed)",
+    "/app/backend/tests/test_private_intelligence.py",
+    "/app/tests/ui_cloud_iteration2.py",
+    "/app/tests/ui_offline_iteration2.py",
+    "/app/tests/cleanup_iteration2.py",
+    "/app/memory/test_credentials.md",
+    "/app/test_reports/ui_created_ids.json",
+    "/app/test_reports/pytest/iteration_2.xml",
+    "/app/test_reports/iteration_2.json",
+    "/app/test_result.md"
+  ],
+  "success_rate": {
+    "backend": "100% (16/16 final pytest cases)",
+    "frontend": "Partial; 12 completed flow checks, 4 defects found; remaining coverage blocked, not a full-pass percentage"
+  },
+  "seed_data_creation": "No seed/reset operations. Two pytest runs created 4 TEST_API guest users and test-owned conversations; fixture teardown deleted those exact users/sessions/conversations. UI created Guest 7d07e1fc-2387-4ce9-92be-e42e7eb81272 and conversation a894c7ec-f635-4b0d-8575-d26eff1a96d6; exact-ID cleanup verified. API-generated images are inaccessible after conversation deletion; managed object blobs/soft-deleted media remain under the app retention policy. Browser GGUF fixtures are 24-byte format-only files, NOT usable inference weights; abandoned test browser contexts may retain these IndexedDB fixtures.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Use frontend EXPO_PUBLIC_BACKEND_URL (EXPO_BACKEND_URL is not present) and existing Constants configuration. Final API tests are current contracts, replacing obsolete fake-local-model assumptions. First backend run had 2 test-assertion failures because preview ingress overrides Cache-Control to stricter no-store; fixed test to accept private OR no-store, then all tests passed. Not a product defect/flaky provider. Offline script hit an animation timing issue then an incorrect aria-selected selector; live rename succeeded but reload persistence/removal/local chats were not reached. Browser execution wrapper must await eval(compiled top-level-await, ns, ns) so event handlers share a namespace. Full cloud script stopped after actual RN overlay; later script lines were NOT executed. Logo asset fetched successfully (naturalWidth 1024). Auth playbook files absent and no auth-playbook tool was available; malformed auth rejection passed. No provider mocks.",
+  "rca_of_issue": "1) chat.error initial empty string is returned directly by && into notices View; RN web explicitly reports typeof child === string, producing the empty-text-node error and Expo overlay. Repro: guest -> draft chat -> send -> reopen -> model picker; console repeatedly logs error, overlay blocks tab navigation. 2) offline persisted flag hydrates asynchronously while Stack already mounts Models and starts /api/models; initial tab captures Cloud. Repro: offline entry -> import GGUF fixture -> rename -> reload /models; request recorder captures /api/models and Cloud remains selected. 3) model picker changes state only; leaving/remounting reloads original stored model. Repro: GPT mini -> Gemini Flash in sheet -> back -> reopen without sending."
+}

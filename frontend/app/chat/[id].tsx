@@ -1,344 +1,48 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  FlatList,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BlurView } from "expo-blur";
-import Ionicons from "@react-native-vector-icons/ionicons";
-import * as Haptics from "expo-haptics";
-
-import { makeStyles, useTheme } from "@/src/theme";
-import { useAuth } from "@/src/auth/auth-context";
-import { usePrefs } from "@/src/state/prefs";
-import { SiriGlow } from "@/src/components/siri-glow";
-
-type Message = {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  created_at?: string;
-};
-
-const BASE = process.env.EXPO_PUBLIC_BACKEND_URL;
-
-const useStyles = makeStyles((colors) => ({
-  root: { flex: 1, backgroundColor: colors.surface },
-  header: {
-    paddingHorizontal: 12, paddingVertical: 10,
-    flexDirection: "row", alignItems: "center",
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.divider,
-    backgroundColor: colors.surface,
-  },
-  headerButton: {
-    width: 36, height: 36, borderRadius: 18,
-    alignItems: "center", justifyContent: "center",
-  },
-  headerTitleWrap: { flex: 1, alignItems: "center" },
-  headerTitle: { color: colors.onSurface, fontSize: 17, fontWeight: "600" },
-  headerSubtitle: { color: colors.muted, fontSize: 12, marginTop: 1 },
-  list: { flex: 1 },
-  bubbleRow: { paddingHorizontal: 12, marginVertical: 2, flexDirection: "row" },
-  bubbleRowUser: { justifyContent: "flex-end" },
-  bubbleRowAssistant: { justifyContent: "flex-start" },
-  bubble: { maxWidth: "80%", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20 },
-  bubbleUser: { backgroundColor: colors.brandPrimary, borderBottomRightRadius: 6 },
-  bubbleAssistant: { backgroundColor: colors.surfaceSecondary, borderBottomLeftRadius: 6 },
-  textUser: { color: colors.onBrandPrimary, fontSize: 16, lineHeight: 21 },
-  textAssistant: { color: colors.onSurfaceSecondary, fontSize: 16, lineHeight: 21 },
-  typingDotRow: { flexDirection: "row", gap: 4, alignItems: "center" },
-  typingDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.muted, opacity: 0.6 },
-  composeWrap: {
-    paddingHorizontal: 10, paddingTop: 8,
-  },
-  composeBar: {
-    flexDirection: "row", alignItems: "flex-end",
-    backgroundColor: colors.surfaceSecondary,
-    borderRadius: 24, paddingHorizontal: 14, paddingVertical: 6,
-    minHeight: 44,
-  },
-  composeInput: {
-    flex: 1, color: colors.onSurface, fontSize: 16,
-    paddingVertical: 8, maxHeight: 140,
-  },
-  sendButton: {
-    width: 32, height: 32, borderRadius: 16,
-    backgroundColor: colors.brandPrimary,
-    alignItems: "center", justifyContent: "center",
-    marginLeft: 6,
-  },
-  sendButtonDisabled: { backgroundColor: colors.surfaceTertiary },
-  emptyState: {
-    flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24,
-  },
-  emptyBadge: { width: 96, height: 96, borderRadius: 48 },
-  emptyTitle: { color: colors.onSurface, fontSize: 22, fontWeight: "600", marginTop: 20 },
-  emptyBody: { color: colors.muted, fontSize: 15, textAlign: "center", marginTop: 8, lineHeight: 20 },
-}));
-
-function TypingIndicator() {
-  const styles = useStyles();
-  return (
-    <View style={[styles.bubbleRow, styles.bubbleRowAssistant]}>
-      <View style={[styles.bubble, styles.bubbleAssistant]}>
-        <View style={styles.typingDotRow}>
-          <View style={styles.typingDot} />
-          <View style={styles.typingDot} />
-          <View style={styles.typingDot} />
-        </View>
-      </View>
-    </View>
-  );
-}
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
+import { useTheme, makeStyles } from '@/src/theme';
+import { Glass, Icon, IconButton, Notice } from '@/src/components/ui';
+import { Sheet } from '@/src/components/sheet';
+import { useConversation } from '@/src/chat/use-conversation';
+import { MessageRow } from '@/src/chat/message';
+import { ChatMessage } from '@/src/local/types';
+import { useLibrary } from '@/src/local/library';
+import { useCloudModels } from '@/src/models';
+import { offlineAvailable, offlineUnavailableReason } from '@/src/local/runtime';
 
 export default function ChatScreen() {
-  const styles = useStyles();
-  const { colors, scheme } = useTheme();
-  const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const router = useRouter();
-  const { token } = useAuth();
-  const { prefs } = usePrefs();
-
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [input, setInput] = useState("");
-  const [streaming, setStreaming] = useState(false);
-  const [convTitle, setConvTitle] = useState("Chat");
-  const [modelLabel, setModelLabel] = useState("");
-  const listRef = useRef<FlatList<Message>>(null);
-  const streamingIdRef = useRef<string | null>(null);
-
-  const scrollToEnd = useCallback(() => {
-    setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 50);
-  }, []);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const resp = await fetch(`${BASE}/api/conversations/${id}/messages`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!resp.ok) throw new Error("load failed");
-        const json = await resp.json();
-        setMessages(json.messages ?? []);
-        setConvTitle(json.conversation?.title ?? "Chat");
-        setModelLabel(`${json.conversation?.model_id ?? ""} · ${json.conversation?.engine ?? ""}`);
-      } catch {}
-      setLoading(false);
-      scrollToEnd();
-    })();
-  }, [id, token, scrollToEnd]);
-
-  const canSend = input.trim().length > 0 && !streaming;
-
-  const send = useCallback(async () => {
-    if (!canSend) return;
-    const text = input.trim();
-    setInput("");
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-
-    const userMsg: Message = { id: `u-${Date.now()}`, role: "user", content: text };
-    const asstId = `a-${Date.now()}`;
-    streamingIdRef.current = asstId;
-    setMessages((prev) => [...prev, userMsg, { id: asstId, role: "assistant", content: "" }]);
-    setStreaming(true);
-    scrollToEnd();
-
-    try {
-      const resp = await fetch(`${BASE}/api/conversations/${id}/stream`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          content: text,
-          model_id: prefs.modelId,
-          engine: prefs.engine,
-          temperature: prefs.temperature,
-          system_prompt: prefs.systemPrompt || null,
-        }),
-      });
-
-      if (!resp.ok || !resp.body) {
-        // Fallback: read text once
-        const fallback = await resp.text();
-        setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, content: fallback || "Error" } : m)));
-        setStreaming(false);
-        return;
-      }
-
-      const reader = (resp.body as any).getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      // eslint-disable-next-line no-constant-condition
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const chunks = buffer.split("\n\n");
-        buffer = chunks.pop() ?? "";
-        for (const chunk of chunks) {
-          if (!chunk.trim()) continue;
-          const lines = chunk.split("\n");
-          let event = "message";
-          let data = "";
-          for (const line of lines) {
-            if (line.startsWith("event:")) event = line.slice(6).trim();
-            else if (line.startsWith("data:")) data += line.slice(5).trim();
-          }
-          if (!data) continue;
-          try {
-            const parsed = JSON.parse(data);
-            if (event === "delta" && parsed.content) {
-              setMessages((prev) =>
-                prev.map((m) => (m.id === asstId ? { ...m, content: m.content + parsed.content } : m)),
-              );
-              scrollToEnd();
-            } else if (event === "error") {
-              setMessages((prev) =>
-                prev.map((m) => (m.id === asstId ? { ...m, content: `⚠️ ${parsed.message}` } : m)),
-              );
-            }
-          } catch {}
-        }
-      }
-    } catch (e: any) {
-      setMessages((prev) =>
-        prev.map((m) => (m.id === asstId ? { ...m, content: `⚠️ ${e?.message ?? "Network error"}` } : m)),
-      );
-    } finally {
-      setStreaming(false);
-      streamingIdRef.current = null;
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    }
-  }, [canSend, input, id, prefs, token, scrollToEnd]);
-
-  const data = useMemo(() => messages, [messages]);
-
-  return (
-    <View style={styles.root} testID="chat-screen">
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <Pressable style={styles.headerButton} onPress={() => router.back()} testID="chat-back-button">
-          <Ionicons name="chevron-back" size={28} color={colors.brandPrimary} />
-        </Pressable>
-        <View style={styles.headerTitleWrap}>
-          <Text style={styles.headerTitle} numberOfLines={1}>{convTitle}</Text>
-          {modelLabel ? <Text style={styles.headerSubtitle}>{modelLabel}</Text> : null}
-        </View>
-        <View style={styles.headerButton} />
-      </View>
-
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        keyboardVerticalOffset={0}
-      >
-        {loading ? (
-          <View style={styles.emptyState}><ActivityIndicator color={colors.brandPrimary} /></View>
-        ) : data.length === 0 ? (
-          <View style={styles.emptyState} testID="chat-empty">
-            <SiriGlow active radius={48} borderWidth={3}>
-              <View style={[styles.emptyBadge, { backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" }]}>
-                <Ionicons name="sparkles" size={40} color={colors.brandPrimary} />
-              </View>
-            </SiriGlow>
-            <Text style={styles.emptyTitle}>Ask anything</Text>
-            <Text style={styles.emptyBody}>
-              Your conversation stays with you. Pick a model from the Models tab to switch minds.
-            </Text>
-          </View>
-        ) : (
-          <FlatList
-            ref={listRef}
-            data={data}
-            style={styles.list}
-            keyExtractor={(m) => m.id}
-            contentContainerStyle={{ paddingVertical: 12 }}
-            onContentSizeChange={scrollToEnd}
-            renderItem={({ item }) => {
-              const isUser = item.role === "user";
-              if (!isUser && item.content === "" && streaming) {
-                return <TypingIndicator />;
-              }
-              return (
-                <View style={[styles.bubbleRow, isUser ? styles.bubbleRowUser : styles.bubbleRowAssistant]}>
-                  <View style={[styles.bubble, isUser ? styles.bubbleUser : styles.bubbleAssistant]} testID={`msg-${item.role}`}>
-                    <Text style={isUser ? styles.textUser : styles.textAssistant}>{item.content}</Text>
-                  </View>
-                </View>
-              );
-            }}
-          />
-        )}
-
-        <View style={[styles.composeWrap, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-          {Platform.OS !== "web" ? (
-            <BlurView intensity={30} tint={scheme === "dark" ? "dark" : "light"} style={StyleSheet.absoluteFill} />
-          ) : null}
-          {streaming ? (
-            <SiriGlow active radius={24} borderWidth={2}>
-              <ComposeBar
-                input={input}
-                setInput={setInput}
-                send={send}
-                canSend={canSend}
-                streaming={streaming}
-              />
-            </SiriGlow>
-          ) : (
-            <ComposeBar
-              input={input}
-              setInput={setInput}
-              send={send}
-              canSend={canSend}
-              streaming={streaming}
-            />
-          )}
-        </View>
-      </KeyboardAvoidingView>
-    </View>
-  );
+  const { id, draft } = useLocalSearchParams<{ id: string; draft?: string }>(); const chat = useConversation(id); const library = useLibrary(); const { data: models } = useCloudModels(!chat.local);
+  const s = useStyles(); const { colors } = useTheme(); const insets = useSafeAreaInsets(); const router = useRouter();
+  const [input, setInput] = useState(draft || ''); const [picker, setPicker] = useState(false); const [deleting, setDeleting] = useState(false); const [deleteBusy, setDeleteBusy] = useState(false);
+  const list = useRef<FlatList<ChatMessage>>(null); const atBottom = useRef(true);
+  const model = models?.find(m => m.id === chat.modelId); const modelName = chat.local ? library.models.find(m => m.id === chat.modelId)?.name || 'Imported model' : model?.name || chat.modelId;
+  const blocked = chat.local && !offlineAvailable;
+  const cloudLocked = !chat.local && !model?.available;
+  const canSend = input.trim().length > 0 && !chat.streaming && !chat.modelSaving && chat.loaded && !blocked && !cloudLocked;
+  useEffect(() => { if (atBottom.current) list.current?.scrollToEnd({ animated: false }); }, [chat.messages]);
+  const send = async () => { if (!canSend) return; const value = input; setInput(''); atBottom.current = true; Haptics.selectionAsync().catch(() => {}); const success = await chat.send(value); if (!success) setInput(value); };
+  const remove = async () => { setDeleteBusy(true); try { await chat.remove(); router.dismissTo('/(tabs)/chats'); } catch (e: any) { chat.setError(e.message); setDeleting(false); } finally { setDeleteBusy(false); } };
+  const choices = chat.local ? library.models.map(m => ({ id: m.id, name: m.name, available: true, description: 'On this device' })) : models || [];
+  const goBack = () => router.canGoBack() ? router.back() : router.replace('/(tabs)/chats');
+  return <View testID="chat-screen" style={s.root}>
+    <View style={[s.header, { paddingTop: insets.top + 8 }]}><IconButton testID="chat-back-button" icon="chevron-back" sf="chevron.left" label="Back to chats" onPress={goBack} /><Pressable testID="chat-model-picker-button" style={s.headerCenter} disabled={chat.streaming} onPress={() => setPicker(true)}><View style={s.modelLine}><Text testID="chat-model-name" style={s.headerName} numberOfLines={1}>{modelName || 'Chat'}</Text><Icon name="chevron-down" sf="chevron.down" size={11} color={colors.secondaryText} /></View><View style={s.modelLine}><Icon name={chat.local ? 'phone-portrait-outline' : 'cloud-outline'} sf={chat.local ? 'iphone' : 'cloud'} size={11} color={colors.secondaryText} /><Text testID="chat-engine-label" style={s.headerCaption}>{chat.local ? 'On this device · Offline' : model?.kind === 'image' ? 'Image generation · Cloud' : model?.kind === 'search' ? 'Web search · Cloud' : 'Cloud conversation'}</Text></View></Pressable><IconButton testID="delete-chat-button" icon="trash-outline" sf="trash" label="Delete conversation" disabled={chat.streaming || !chat.loaded} onPress={() => setDeleting(true)} /></View>
+    <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      {chat.loading ? <View style={s.empty}><ActivityIndicator testID="chat-loading" color={colors.brandPrimary} /></View> : !chat.messages.length ? <View testID="chat-empty" style={s.empty}><Text testID="chat-empty-title" style={s.emptyTitle}>{model?.kind === 'image' ? 'What would you like to create?' : 'What can I help with?'}</Text><Text testID="chat-empty-description" style={s.emptyBody}>{model?.kind === 'image' ? 'Describe your image.' : chat.local ? 'This conversation stays on your device.' : 'Ask anything.'}</Text></View> : <FlatList ref={list} data={chat.messages} keyExtractor={m => m.id} testID="message-list" contentContainerStyle={s.listContent} onScroll={e => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; atBottom.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 100; }} onContentSizeChange={() => { if (atBottom.current) list.current?.scrollToEnd({ animated: false }); }} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" renderItem={({ item }) => <MessageRow message={item} streaming={chat.streaming} />} />}
+      <View style={s.notices}>{blocked && <Notice testID="chat-offline-unavailable" text={offlineUnavailableReason} />}{!!chat.error && <Notice testID="chat-error" text={chat.error} error />}{!chat.loaded && !chat.loading && <Pressable testID="chat-retry-load" onPress={chat.retryLoad} style={s.retry}><Text style={s.retryText}>Try loading again</Text></Pressable>}</View>
+      {cloudLocked && !!models && <View style={s.notices}><Notice testID="chat-key-required" text={model?.unavailable_reason === 'Image storage unavailable' ? 'Image storage is temporarily unavailable. No generation request will be sent.' : `Add your ${model?.vendor || 'provider'} API key to use this cloud model.`} /><Pressable testID="chat-add-api-key" style={s.retry} onPress={() => router.push('/keys')}><Text style={s.retryText}>Manage API Keys</Text></Pressable></View>}
+      <View style={[s.composerWrap, { paddingBottom: Math.max(insets.bottom, 10) }]}><Glass style={s.composer}><TextInput testID="chat-input" value={input} onChangeText={setInput} placeholder={model?.kind === 'image' ? 'Describe your image…' : 'Message…'} placeholderTextColor={colors.muted} style={s.input} multiline maxLength={12000} editable={!chat.streaming && !chat.loading} /><Pressable testID={chat.streaming ? 'chat-stop-button' : 'chat-send-button'} accessibilityRole="button" accessibilityLabel={chat.streaming ? 'Stop generation' : 'Send message'} onPress={chat.streaming ? chat.stop : send} disabled={!chat.streaming && !canSend} style={({ pressed }) => [s.send, !canSend && !chat.streaming && s.disabledSend, pressed && s.pressed]}><Icon name={chat.streaming ? 'stop' : 'arrow-up'} sf={chat.streaming ? 'stop.fill' : 'arrow.up'} color={colors.onInk} size={chat.streaming ? 16 : 22} /></Pressable></Glass><Text testID="chat-accuracy-note" style={s.accuracy}>AI can make mistakes. Take a moment to check.</Text></View>
+    </KeyboardAvoidingView>
+    <Sheet testID="chat-model-sheet" visible={picker} title={chat.local ? 'On-device models' : 'Choose a model'} onClose={() => !chat.modelSaving && setPicker(false)}>
+      {chat.modelSaving && <ActivityIndicator testID="saving-chat-model" color={colors.brandPrimary} />}
+      <ScrollView>{choices.map(choice => <Pressable testID={`chat-select-model-${choice.id}`} key={choice.id} disabled={chat.modelSaving || !choice.available} accessibilityState={{ disabled: chat.modelSaving || !choice.available }} style={s.choice} onPress={async () => {
+        if (!choice.available) return;
+        await chat.changeModel(choice.id); setPicker(false);
+      }}><View style={s.flex}><Text style={s.choiceName}>{choice.name}</Text><Text style={s.choiceDetail}>{choice.available ? choice.description : 'Disabled · Add your API key'}</Text></View>{chat.modelId === choice.id && choice.available && <Icon name="checkmark" sf="checkmark" color={colors.brandPrimary} />}</Pressable>)}<Notice testID="model-switch-privacy" text={chat.local ? 'Only local models can access this conversation.' : 'Switching shares this cloud conversation’s recent messages with the selected provider.'} /></ScrollView>
+    </Sheet>
+    <Sheet testID="delete-chat-sheet" visible={deleting} title="Delete conversation?" onClose={() => !deleteBusy && setDeleting(false)}><Text testID="delete-chat-warning" style={s.choiceDetail}>This removes the conversation and access to its generated images. This can’t be undone.</Text><Pressable testID="confirm-delete-chat" disabled={deleteBusy} style={s.deleteConfirm} onPress={remove}>{deleteBusy ? <ActivityIndicator color={colors.error} /> : <Text style={s.deleteText}>Delete Conversation</Text>}</Pressable></Sheet>
+  </View>;
 }
-
-function ComposeBar({
-  input, setInput, send, canSend, streaming,
-}: {
-  input: string;
-  setInput: (v: string) => void;
-  send: () => void;
-  canSend: boolean;
-  streaming: boolean;
-}) {
-  const styles = useStyles();
-  const { colors } = useTheme();
-  return (
-    <View style={styles.composeBar}>
-      <TextInput
-        value={input}
-        onChangeText={setInput}
-        placeholder={streaming ? "Thinking…" : "Message"}
-        placeholderTextColor={colors.muted}
-        style={styles.composeInput}
-        multiline
-        editable={!streaming}
-        testID="chat-input"
-      />
-      <Pressable
-        style={[styles.sendButton, !canSend && styles.sendButtonDisabled]}
-        onPress={send}
-        disabled={!canSend}
-        testID="chat-send-button"
-      >
-        <Ionicons name="arrow-up" size={18} color={canSend ? colors.onBrandPrimary : colors.muted} />
-      </Pressable>
-    </View>
-  );
-}
+const useStyles = makeStyles(c => ({ root: { flex: 1, backgroundColor: c.surface }, flex: { flex: 1 }, header: { paddingHorizontal: 10, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', borderBottomWidth: .5, borderBottomColor: c.subtleBorder }, headerCenter: { flex: 1, minHeight: 44, justifyContent: 'center', gap: 6, paddingHorizontal: 6 }, modelLine: { flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center' }, headerName: { fontSize: 15, fontWeight: '600', color: c.onSurface, flexShrink: 1 }, headerCaption: { fontSize: 10, color: c.secondaryText }, empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, minHeight: 220 }, emptyTitle: { fontSize: 23, fontWeight: '600', color: c.onSurface, letterSpacing: -.6, marginTop: 24, textAlign: 'center' }, emptyBody: { fontSize: 13, lineHeight: 21, color: c.secondaryText, textAlign: 'center', marginTop: 12 }, listContent: { paddingTop: 26, paddingBottom: 8 }, notices: { paddingHorizontal: 22 }, composerWrap: { paddingHorizontal: 16, paddingTop: 8 }, composer: { flexDirection: 'row', alignItems: 'flex-end', paddingLeft: 18, paddingRight: 6, paddingVertical: 6, borderRadius: 29, minHeight: 58, borderColor: c.subtleBorder, backgroundColor: c.glass }, input: { flex: 1, color: c.onSurface, fontSize: 16, minHeight: 44, maxHeight: 130, paddingTop: 11, paddingBottom: 11 }, send: { width: 44, height: 44, borderRadius: 22, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center', marginLeft: 8 }, disabledSend: { opacity: .25 }, accuracy: { color: c.muted, fontSize: 10, textAlign: 'center', paddingTop: 10, paddingBottom: 3 }, choice: { minHeight: 74, paddingVertical: 14, borderBottomWidth: .5, borderBottomColor: c.subtleBorder, flexDirection: 'row', alignItems: 'center' }, choiceName: { color: c.onSurface, fontSize: 16, fontWeight: '500' }, choiceDetail: { color: c.secondaryText, fontSize: 12, lineHeight: 19, marginTop: 5 }, deleteConfirm: { minHeight: 54, marginTop: 16, alignItems: 'center', justifyContent: 'center' }, deleteText: { color: c.error, fontSize: 16, fontWeight: '500' }, retry: { minHeight: 44, justifyContent: 'center' }, retryText: { color: c.brandPrimary }, pressed: { opacity: .6 } }));

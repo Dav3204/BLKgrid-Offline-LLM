@@ -1,144 +1,43 @@
 import asyncio
-import os
-import uuid
 import json
 import logging
+import os
+import uuid
 from contextlib import suppress
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import List, Optional, AsyncGenerator
+from typing import Literal, Optional
 
-import jwt
 import httpx
-from fastapi import FastAPI, APIRouter, HTTPException, Request, Header
-from fastapi.responses import StreamingResponse
+import jwt
 from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
+from fastapi import APIRouter, FastAPI, Header, HTTPException
+from fastapi.responses import Response, StreamingResponse
+from fastapi.exceptions import RequestValidationError
 from motor.motor_asyncio import AsyncIOMotorClient
-from pymongo import ASCENDING, DESCENDING, IndexModel
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from starlette.middleware.cors import CORSMiddleware
 
-from emergentintegrations.llm.chat import LlmChat, UserMessage, TextDelta, StreamDone
+load_dotenv(Path(__file__).parent / ".env")
+from model_catalog import model_config, public_models
+from object_storage import get_object, init_storage, is_storage_ready
+from providers import image_events, sonar_events, sse, text_events
+from provider_keys import key_statuses, read_key, register_key_routes
 
-
-ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / ".env")
-
-mongo_url = os.environ["MONGO_URL"]
-client = AsyncIOMotorClient(mongo_url)
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+client = AsyncIOMotorClient(os.environ["MONGO_URL"])
 db = client[os.environ["DB_NAME"]]
-
-EMERGENT_LLM_KEY = os.environ["EMERGENT_LLM_KEY"]
-APPLE_AUDIENCES = [a.strip() for a in os.environ.get("APPLE_AUDIENCES", "").split(",") if a.strip()]
-APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys"
-
-# --- Available chat models (cloud mapping + on-device labels) ---
-# cloud_* = actual provider+model used by Emergent universal key when cloud engine active.
-# on_device = labels only; real local inference requires a custom native build.
-MODELS = [
-    {
-        "id": "llama-3.2-1b",
-        "name": "Llama 3.2",
-        "params": "1B",
-        "size": "1.3 GB",
-        "vendor": "Meta",
-        "on_device": True,
-        "initials": "LL",
-        "tint": "#FF4C65",
-        "cloud_provider": "openai",
-        "cloud_model": "gpt-5.4-mini",
-    },
-    {
-        "id": "phi-3-mini",
-        "name": "Phi-3 Mini",
-        "params": "3.8B",
-        "size": "2.3 GB",
-        "vendor": "Microsoft",
-        "on_device": True,
-        "initials": "PH",
-        "tint": "#32C5FF",
-        "cloud_provider": "openai",
-        "cloud_model": "gpt-5.4",
-    },
-    {
-        "id": "gemma-2b",
-        "name": "Gemma",
-        "params": "2B",
-        "size": "1.5 GB",
-        "vendor": "Google",
-        "on_device": True,
-        "initials": "GE",
-        "tint": "#D783FF",
-        "cloud_provider": "gemini",
-        "cloud_model": "gemini-3-flash-preview",
-    },
-    {
-        "id": "claude-haiku",
-        "name": "Claude Haiku 5.5",
-        "params": "Cloud",
-        "size": "—",
-        "vendor": "Anthropic",
-        "on_device": False,
-        "initials": "CL",
-        "tint": "#FF9343",
-        "cloud_provider": "anthropic",
-        "cloud_model": "claude-haiku-5-5",
-    },
-]
-MODEL_INDEX = {m["id"]: m for m in MODELS}
-
-INDEXES: dict[str, list[IndexModel]] = {
-    "users": [
-        IndexModel([("user_id", ASCENDING)], name="user_id", unique=True),
-        IndexModel([("apple_sub", ASCENDING)], name="apple_sub", unique=True),
-        IndexModel([("email", ASCENDING)], name="email", unique=True, sparse=True),
-    ],
-    "sessions": [
-        IndexModel([("session_token", ASCENDING)], name="session_token", unique=True),
-        IndexModel([("user_id", ASCENDING)], name="user_id"),
-        IndexModel([("expires_at", ASCENDING)], name="expires_at_ttl", expireAfterSeconds=0),
-    ],
-    "conversations": [
-        IndexModel([("id", ASCENDING)], name="id", unique=True),
-        IndexModel([("user_id", ASCENDING), ("updated_at", DESCENDING)], name="user_updated"),
-    ],
-    "messages": [
-        IndexModel([("conversation_id", ASCENDING), ("created_at", ASCENDING)], name="conv_created"),
-    ],
-}
-
-
-async def ensure_indexes() -> None:
-    for collection, models in INDEXES.items():
-        for model in models:
-            try:
-                await db[collection].create_indexes([model])
-            except Exception as exc:
-                logging.getLogger(__name__).error("ensure_indexes(%s.%s): %s", collection, model.document["name"], exc)
-
-
+APPLE_AUDIENCES = [s.strip() for s in os.getenv("APPLE_AUDIENCES", "").split(",") if s.strip()]
 app = FastAPI()
+api = APIRouter(prefix="/api")
 
 
-@app.get("/health", include_in_schema=False)
-@app.head("/health", include_in_schema=False)
-async def health():
-    return {"status": "ok"}
-
-
-api_router = APIRouter(prefix="/api")
-
-
-# ---------- Models ----------
-class AppleSignInBody(BaseModel):
-    identity_token: str
-    full_name: Optional[str] = None
-    email: Optional[str] = None
-
-
-class DevSignInBody(BaseModel):
-    # Fallback for Android / web / Expo Go simulators without a real Apple ID.
-    name: Optional[str] = "Guest"
+@app.exception_handler(RequestValidationError)
+async def safe_validation_error(request, exc):
+    from fastapi.responses import JSONResponse
+    # Never echo secret input values (or token bodies) in validation errors.
+    return JSONResponse(status_code=422, content={'detail': [{'loc': list(e['loc']), 'msg': e['msg'], 'type': e['type']} for e in exc.errors()]})
 
 
 class AuthResponse(BaseModel):
@@ -148,10 +47,28 @@ class AuthResponse(BaseModel):
 
 class User(BaseModel):
     user_id: str
-    apple_sub: str
     name: Optional[str] = None
     email: Optional[str] = None
-    created_at: datetime
+    auth_provider: str = "apple"
+
+
+class SessionResponse(BaseModel):
+    session_token: str
+    user: User
+
+
+class AppleBody(BaseModel):
+    identity_token: str = Field(min_length=1, max_length=20000)
+    full_name: Optional[str] = Field(default=None, max_length=150)
+    email: Optional[str] = None
+
+
+class GuestBody(BaseModel):
+    name: str = Field(default="Guest", max_length=100)
+
+
+class SessionBody(BaseModel):
+    session_id: str = Field(min_length=1, max_length=2000)
 
 
 class Conversation(BaseModel):
@@ -159,339 +76,340 @@ class Conversation(BaseModel):
     user_id: str
     title: str
     model_id: str
-    engine: str  # "cloud" | "on_device"
+    engine: str
     created_at: datetime
     updated_at: datetime
     last_preview: str = ""
 
 
+class ConversationList(BaseModel):
+    conversations: list[Conversation]
+
+
 class Message(BaseModel):
     id: str
     conversation_id: str
-    role: str  # user | assistant
+    role: str
     content: str
     created_at: datetime
+    image_id: Optional[str] = None
+    citations: list[str] = Field(default_factory=list)
 
 
-class CreateConversationBody(BaseModel):
-    title: Optional[str] = "New Chat"
-    model_id: str = "llama-3.2-1b"
-    engine: str = "cloud"
+class MessageList(BaseModel):
+    conversation: Conversation
+    messages: list[Message]
 
 
-class SendMessageBody(BaseModel):
-    content: str
+class CreateBody(BaseModel):
+    title: str = Field(default="New Chat", max_length=150)
+    model_id: str = "gpt-5.4-mini"
+    engine: Literal["cloud", "on_device"] = "cloud"
+
+
+class ModelChoiceBody(BaseModel):
+    model_id: str = Field(min_length=1, max_length=150)
+
+
+class SendBody(BaseModel):
+    content: str = Field(min_length=1, max_length=12000)
     model_id: Optional[str] = None
-    engine: Optional[str] = None
-    temperature: Optional[float] = 0.7
-    system_prompt: Optional[str] = None
+    engine: Optional[Literal["cloud", "on_device"]] = None
+    temperature: float = Field(default=0.7, ge=0, le=2)
+    system_prompt: Optional[str] = Field(default=None, max_length=4000)
+
+    @field_validator("content")
+    @classmethod
+    def nonempty(cls, value):
+        if not value.strip():
+            raise ValueError("Write a message first")
+        return value.strip()
 
 
-# ---------- Apple identity token verification ----------
-_jwks_cache = {"keys": None, "fetched_at": None}
+def now():
+    return datetime.now(timezone.utc)
 
 
-async def get_apple_jwks() -> dict:
-    now = datetime.now(timezone.utc)
-    if _jwks_cache["keys"] and _jwks_cache["fetched_at"] and (now - _jwks_cache["fetched_at"]).total_seconds() < 3600:
-        return _jwks_cache["keys"]
-    async with httpx.AsyncClient(timeout=10.0) as hc:
-        resp = await hc.get(APPLE_JWKS_URL)
-        resp.raise_for_status()
-        _jwks_cache["keys"] = resp.json()
-        _jwks_cache["fetched_at"] = now
-    return _jwks_cache["keys"]
+async def create_session(user_id, token=None):
+    token = token or str(uuid.uuid4())
+    await db.sessions.update_one({"session_token": token}, {"$set": {"user_id": user_id, "created_at": now(), "expires_at": now() + timedelta(days=7)}}, upsert=True)
+    return token
 
 
-async def verify_apple_identity_token(identity_token: str) -> dict:
-    try:
-        unverified = jwt.get_unverified_header(identity_token)
-        kid = unverified.get("kid")
-        jwks = await get_apple_jwks()
-        key = next((k for k in jwks["keys"] if k["kid"] == kid), None)
-        if not key:
-            raise HTTPException(status_code=401, detail="Apple key not found")
-        public_key = jwt.algorithms.RSAAlgorithm.from_jwk(json.dumps(key))
-        payload = jwt.decode(
-            identity_token,
-            public_key,
-            algorithms=["RS256"],
-            audience=APPLE_AUDIENCES if len(APPLE_AUDIENCES) > 1 else APPLE_AUDIENCES[0] if APPLE_AUDIENCES else None,
-            issuer="https://appleid.apple.com",
-        )
-        return payload
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(status_code=401, detail=f"Invalid Apple token: {exc}")
-
-
-async def create_session(user_id: str) -> str:
-    session_token = str(uuid.uuid4())
-    await db.sessions.insert_one(
-        {
-            "session_token": session_token,
-            "user_id": user_id,
-            "created_at": datetime.now(timezone.utc),
-            "expires_at": datetime.now(timezone.utc) + timedelta(days=7),
-        }
-    )
-    return session_token
-
-
-async def get_current_user(authorization: Optional[str] = Header(default=None)) -> dict:
+async def get_current_user(authorization):
     if not authorization or not authorization.lower().startswith("bearer "):
-        raise HTTPException(status_code=401, detail="Missing bearer token")
-    token = authorization.split(None, 1)[1].strip()
+        raise HTTPException(401, "Sign in to use cloud features")
+    token = authorization.split(" ", 1)[1].strip()
     session = await db.sessions.find_one({"session_token": token}, {"_id": 0})
-    if not session:
-        raise HTTPException(status_code=401, detail="Invalid session")
-    if session["expires_at"].replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
-        raise HTTPException(status_code=401, detail="Session expired")
+    if not session or session["expires_at"].replace(tzinfo=timezone.utc) <= now():
+        raise HTTPException(401, "Session expired. Sign in again.")
     user = await db.users.find_one({"user_id": session["user_id"]}, {"_id": 0})
     if not user:
-        raise HTTPException(status_code=401, detail="User not found")
+        raise HTTPException(401, "Account not found")
     return user
 
 
-# ---------- Auth routes ----------
-@api_router.post("/auth/apple", response_model=AuthResponse)
-async def auth_apple(body: AppleSignInBody):
-    payload = await verify_apple_identity_token(body.identity_token)
-    apple_sub = payload["sub"]
-    email = payload.get("email") or body.email
-    existing = await db.users.find_one({"apple_sub": apple_sub}, {"_id": 0})
-    if existing:
-        user_id = existing["user_id"]
-    else:
-        user_id = str(uuid.uuid4())
-        doc = {
-            "user_id": user_id,
-            "apple_sub": apple_sub,
-            "name": body.full_name,
-            "created_at": datetime.now(timezone.utc),
-        }
-        if email:
-            doc["email"] = email
-        await db.users.insert_one(doc)
-    token = await create_session(user_id)
-    return AuthResponse(session_token=token, user_id=user_id)
+_jwks = {"keys": None, "expires": 0}
 
 
-@api_router.post("/auth/dev", response_model=AuthResponse)
-async def auth_dev(body: DevSignInBody):
-    # Non-iOS fallback for Expo Go preview / Android / web where Apple Sign-In is unavailable.
-    apple_sub = f"dev-{uuid.uuid4()}"
+async def verify_apple(token):
+    if not APPLE_AUDIENCES:
+        raise HTTPException(503, "Apple sign-in is not configured")
+    try:
+        if now().timestamp() > _jwks["expires"]:
+            async with httpx.AsyncClient(timeout=15) as hc:
+                res = await hc.get("https://appleid.apple.com/auth/keys")
+                res.raise_for_status()
+                _jwks.update(keys=res.json()["keys"], expires=now().timestamp() + 3600)
+        kid = jwt.get_unverified_header(token).get("kid")
+        key = next((key for key in _jwks["keys"] if key["kid"] == kid), None)
+        if not key:
+            _jwks["expires"] = 0
+            raise ValueError("Unknown signing key")
+        return jwt.decode(token, jwt.algorithms.RSAAlgorithm.from_jwk(json.dumps(key)), algorithms=["RS256"], audience=APPLE_AUDIENCES, issuer="https://appleid.apple.com", options={"require": ["exp", "sub", "iss", "aud"]})
+    except Exception as exc:
+        raise HTTPException(401, "Apple sign-in could not be verified") from exc
+
+
+@api.post("/auth/apple", response_model=AuthResponse)
+async def auth_apple(body: AppleBody):
+    identity = await verify_apple(body.identity_token)
+    user = await db.users.find_one({"apple_sub": identity["sub"]}, {"_id": 0})
+    if not user:
+        user = {"user_id": str(uuid.uuid4()), "apple_sub": identity["sub"], "name": body.full_name, "auth_provider": "apple", "created_at": now()}
+        # Never trust the client-supplied email for account linking.
+        if identity.get("email"):
+            user["email"] = identity["email"].lower()
+        # A known email must be linked deliberately, not merged from a client claim.
+        if user.get("email") and await db.users.find_one({"email": user["email"]}):
+            raise HTTPException(409, "This email already has an account. Continue with Google.")
+        await db.users.insert_one(user.copy())
+    return AuthResponse(session_token=await create_session(user["user_id"]), user_id=user["user_id"])
+
+
+@api.post("/auth/dev", response_model=AuthResponse)
+async def auth_guest(body: GuestBody):
     user_id = str(uuid.uuid4())
-    # Omit `email` entirely: sparse unique index treats explicit null as a value.
-    await db.users.insert_one(
-        {
-            "user_id": user_id,
-            "apple_sub": apple_sub,
-            "name": body.name or "Guest",
-            "created_at": datetime.now(timezone.utc),
-        }
-    )
-    token = await create_session(user_id)
-    return AuthResponse(session_token=token, user_id=user_id)
+    await db.users.insert_one({"user_id": user_id, "apple_sub": f"guest-{user_id}", "name": body.name, "auth_provider": "guest", "created_at": now()})
+    return AuthResponse(session_token=await create_session(user_id), user_id=user_id)
 
 
-@api_router.get("/auth/me")
-async def auth_me(authorization: Optional[str] = Header(default=None)):
-    user = await get_current_user(authorization)
-    return user
+@api.post("/auth/session", response_model=SessionResponse)
+async def auth_google(body: SessionBody):
+    try:
+        async with httpx.AsyncClient(timeout=25) as hc:
+            res = await hc.get("https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data", headers={"X-Session-ID": body.session_id})
+        if res.status_code != 200:
+            raise HTTPException(401, "Google sign-in expired. Please try again.")
+        data = res.json()
+        email, token = data.get("email"), data.get("session_token")
+        if not email or not token:
+            raise HTTPException(401, "Google did not return a valid account")
+        await db.users.update_one({"email": email.lower()}, {"$setOnInsert": {"user_id": str(uuid.uuid4()), "apple_sub": f"google-{uuid.uuid4()}", "created_at": now()}, "$set": {"name": data.get("name"), "auth_provider": "google"}}, upsert=True)
+        user = await db.users.find_one({"email": email.lower()}, {"_id": 0})
+        await create_session(user["user_id"], token)
+        return SessionResponse(session_token=token, user=User(**user))
+    except httpx.HTTPError as exc:
+        raise HTTPException(503, "Google sign-in is temporarily unavailable") from exc
 
 
-@api_router.post("/auth/logout")
-async def auth_logout(authorization: Optional[str] = Header(default=None)):
+@api.get("/auth/me", response_model=User)
+async def auth_me(authorization: Optional[str] = Header(None)):
+    return User(**await get_current_user(authorization))
+
+
+@api.post("/auth/logout")
+async def auth_logout(authorization: Optional[str] = Header(None)):
     if authorization and authorization.lower().startswith("bearer "):
-        token = authorization.split(None, 1)[1].strip()
-        await db.sessions.delete_one({"session_token": token})
+        await db.sessions.delete_one({"session_token": authorization.split(" ", 1)[1].strip()})
     return {"ok": True}
 
 
-# ---------- Models route ----------
-@api_router.get("/models")
-async def list_models():
-    return {"models": MODELS}
+@api.get("/models")
+async def models(authorization: Optional[str] = Header(None)):
+    configured = set()
+    if authorization:
+        user = await get_current_user(authorization)
+        configured = {s.provider for s in await key_statuses(db, user['user_id']) if s.configured}
+    return {"models": public_models(configured, is_storage_ready())}
 
 
-# ---------- Conversations ----------
-@api_router.get("/conversations")
-async def list_conversations(authorization: Optional[str] = Header(default=None)):
+@api.get("/conversations", response_model=ConversationList)
+async def conversations(authorization: Optional[str] = Header(None)):
     user = await get_current_user(authorization)
     rows = await db.conversations.find({"user_id": user["user_id"]}, {"_id": 0}).sort("updated_at", -1).to_list(200)
-    return {"conversations": rows}
+    return ConversationList(conversations=[Conversation(**row) for row in rows])
 
 
-@api_router.post("/conversations")
-async def create_conversation(body: CreateConversationBody, authorization: Optional[str] = Header(default=None)):
+@api.post("/conversations", response_model=Conversation)
+async def create_conversation(body: CreateBody, authorization: Optional[str] = Header(None)):
     user = await get_current_user(authorization)
-    now = datetime.now(timezone.utc)
-    conv = {
-        "id": str(uuid.uuid4()),
-        "user_id": user["user_id"],
-        "title": body.title or "New Chat",
-        "model_id": body.model_id,
-        "engine": body.engine,
-        "created_at": now,
-        "updated_at": now,
-        "last_preview": "",
-    }
-    await db.conversations.insert_one(conv)
-    conv.pop("_id", None)
+    if body.engine != "cloud":
+        raise HTTPException(400, "Offline conversations must stay on the device; nothing was uploaded.")
+    cfg = model_config(body.model_id)
+    await read_key(db, user['user_id'], cfg['cloud_provider'])
+    conv = Conversation(id=str(uuid.uuid4()), user_id=user["user_id"], title=body.title or "New Chat", model_id=cfg["id"], engine="cloud", created_at=now(), updated_at=now())
+    await db.conversations.insert_one(conv.model_dump())
     return conv
 
 
-@api_router.get("/conversations/{conv_id}/messages")
-async def list_messages(conv_id: str, authorization: Optional[str] = Header(default=None)):
+async def owned_conversation(conv_id, authorization):
     user = await get_current_user(authorization)
     conv = await db.conversations.find_one({"id": conv_id, "user_id": user["user_id"]}, {"_id": 0})
     if not conv:
-        raise HTTPException(status_code=404, detail="Conversation not found")
-    msgs = await db.messages.find({"conversation_id": conv_id}, {"_id": 0}).sort("created_at", 1).to_list(1000)
-    return {"messages": msgs, "conversation": conv}
+        raise HTTPException(404, "Conversation not found")
+    return user, conv
 
 
-@api_router.delete("/conversations/{conv_id}")
-async def delete_conversation(conv_id: str, authorization: Optional[str] = Header(default=None)):
-    user = await get_current_user(authorization)
+@api.get("/conversations/{conv_id}/messages", response_model=MessageList)
+async def messages(conv_id: str, authorization: Optional[str] = Header(None)):
+    _, conv = await owned_conversation(conv_id, authorization)
+    rows = await db.messages.find({"conversation_id": conv_id}, {"_id": 0}).sort("created_at", 1).to_list(1000)
+    return MessageList(conversation=Conversation(**conv), messages=[Message(**row) for row in rows])
+
+
+@api.delete("/conversations/{conv_id}")
+async def delete_conversation(conv_id: str, authorization: Optional[str] = Header(None)):
+    user, _ = await owned_conversation(conv_id, authorization)
     await db.conversations.delete_one({"id": conv_id, "user_id": user["user_id"]})
     await db.messages.delete_many({"conversation_id": conv_id})
+    await db.media.update_many({"conversation_id": conv_id}, {"$set": {"deleted": True}})
     return {"ok": True}
 
 
-# ---------- Chat streaming ----------
-async def stream_llm_response(
-    conv_id: str,
-    user_id: str,
-    user_text: str,
-    model_id: str,
-    engine: str,
-    temperature: float,
-    system_prompt: Optional[str],
-) -> AsyncGenerator[str, None]:
-    model_cfg = MODEL_INDEX.get(model_id) or MODELS[0]
-    # On-device engine is a stub in preview: we still serve from cloud so the UX works,
-    # but we tag the response so the client can show an "On-device (simulated)" badge.
-    provider = model_cfg["cloud_provider"]
-    cloud_model = model_cfg["cloud_model"]
-
-    system = system_prompt or (
-        f"You are Private Intelligence, a helpful on-device AI assistant. You are running as '{model_cfg['name']}'. "
-        "Keep answers concise, Apple-style: friendly, clear, factual."
-    )
-
-    history = await db.messages.find({"conversation_id": conv_id}, {"_id": 0}).sort("created_at", 1).to_list(50)
-
-    chat = LlmChat(
-        api_key=EMERGENT_LLM_KEY,
-        session_id=conv_id,
-        system_message=system,
-    ).with_model(provider, cloud_model)
-
-    # Send prior context as a single rolled-up message so the session stays stateless.
-    if history:
-        rollup = "\n".join(f"{m['role']}: {m['content']}" for m in history[-20:])
-        prompt = f"Prior conversation so far:\n{rollup}\n\nUser: {user_text}"
-    else:
-        prompt = user_text
-
-    full_response = ""
-    yield f"event: meta\ndata: {json.dumps({'engine': engine, 'model_id': model_id})}\n\n"
-    try:
-        async for event in chat.stream_message(UserMessage(text=prompt)):
-            if isinstance(event, TextDelta):
-                full_response += event.content
-                yield f"event: delta\ndata: {json.dumps({'content': event.content})}\n\n"
-            elif isinstance(event, StreamDone):
-                break
-    except Exception as exc:
-        yield f"event: error\ndata: {json.dumps({'message': str(exc)})}\n\n"
-        return
-
-    # Persist assistant message
-    now = datetime.now(timezone.utc)
-    await db.messages.insert_one(
-        {
-            "id": str(uuid.uuid4()),
-            "conversation_id": conv_id,
-            "role": "assistant",
-            "content": full_response,
-            "created_at": now,
-        }
-    )
-    await db.conversations.update_one(
-        {"id": conv_id},
-        {"$set": {"updated_at": now, "last_preview": full_response[:120], "model_id": model_id, "engine": engine}},
-    )
-    yield f"event: done\ndata: {json.dumps({'content': full_response})}\n\n"
+@api.patch("/conversations/{conv_id}/model", response_model=Conversation)
+async def choose_conversation_model(conv_id: str, body: ModelChoiceBody, authorization: Optional[str] = Header(None)):
+    user, conv = await owned_conversation(conv_id, authorization)
+    cfg = model_config(body.model_id)
+    await read_key(db, user['user_id'], cfg['cloud_provider'])
+    update = {"model_id": cfg["id"], "engine": "cloud", "updated_at": now()}
+    result = await db.conversations.update_one({"id": conv_id, "user_id": user["user_id"], "$or": [{"busy_until": {"$exists": False}}, {"busy_until": {"$lt": now()}}]}, {"$set": update})
+    if not result.matched_count:
+        raise HTTPException(409, "Wait for the current reply before changing models.")
+    return Conversation(**{**conv, **update})
 
 
-@api_router.post("/conversations/{conv_id}/stream")
-async def stream_chat(conv_id: str, body: SendMessageBody, authorization: Optional[str] = Header(default=None)):
+@api.get("/media/{image_id}")
+async def image(image_id: str, authorization: Optional[str] = Header(None)):
     user = await get_current_user(authorization)
-    conv = await db.conversations.find_one({"id": conv_id, "user_id": user["user_id"]}, {"_id": 0})
-    if not conv:
-        raise HTTPException(status_code=404, detail="Conversation not found")
-
-    model_id = body.model_id or conv["model_id"]
-    engine = body.engine or conv["engine"]
-
-    now = datetime.now(timezone.utc)
-    user_msg = {
-        "id": str(uuid.uuid4()),
-        "conversation_id": conv_id,
-        "role": "user",
-        "content": body.content,
-        "created_at": now,
-    }
-    await db.messages.insert_one(user_msg)
-    # Auto-title on first message
-    message_count = await db.messages.count_documents({"conversation_id": conv_id})
-    update = {"updated_at": now, "last_preview": body.content[:120]}
-    if message_count <= 1 and (conv.get("title") in (None, "", "New Chat")):
-        update["title"] = body.content[:40]
-    await db.conversations.update_one({"id": conv_id}, {"$set": update})
-
-    generator = stream_llm_response(
-        conv_id=conv_id,
-        user_id=user["user_id"],
-        user_text=body.content,
-        model_id=model_id,
-        engine=engine,
-        temperature=body.temperature or 0.7,
-        system_prompt=body.system_prompt,
-    )
-    return StreamingResponse(
-        generator,
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
-    )
+    media = await db.media.find_one({"id": image_id, "owner_id": user["user_id"], "deleted": {"$ne": True}}, {"_id": 0})
+    if not media or not await db.conversations.find_one({"id": media["conversation_id"], "user_id": user["user_id"]}, {"_id": 1}):
+        raise HTTPException(404, "Image not found")
+    try:
+        data, mime = await get_object(media["storage_path"])
+        return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=3600"})
+    except httpx.HTTPError as exc:
+        raise HTTPException(503, "Image is temporarily unavailable") from exc
 
 
-app.include_router(api_router)
+async def generate(conv_id, user_id, cfg, body, api_key):
+    full, image_id, citations = "", None, []
+    yield sse("meta", {"engine": "cloud", "model_id": cfg["id"], "name": cfg["name"]})
+    try:
+        history = await db.messages.find({"conversation_id": conv_id}, {"_id": 0}).sort("created_at", -1).to_list(20)
+        history.reverse()
+        system = body.system_prompt or "You are a helpful AI assistant. Be clear, thoughtful and factual. You are running in the cloud, not on the user's device."
+        if cfg["kind"] == "image":
+            events = image_events(cfg, body.content, conv_id, user_id, db, api_key)
+        elif cfg["kind"] == "search":
+            events = sonar_events(history, system, body.temperature, api_key)
+        else:
+            events = text_events(cfg, history, system, body.temperature, conv_id, api_key)
+        async with asyncio.timeout(270):
+            async for event, data in events:
+                if event == "delta":
+                    full += data["content"]
+                elif event == "image":
+                    image_id = data["image_id"]
+                elif event == "sources":
+                    citations = data["citations"]
+                yield sse(event, data)
+        if not full and not image_id:
+            raise ValueError("The model returned no answer. Please try again.")
+        if not await db.conversations.find_one({"id": conv_id, "user_id": user_id}, {"_id": 1}):
+            return
+        msg = Message(id=str(uuid.uuid4()), conversation_id=conv_id, role="assistant", content=full, created_at=now(), image_id=image_id, citations=citations)
+        await db.messages.insert_one(msg.model_dump())
+        await db.conversations.update_one({"id": conv_id, "user_id": user_id}, {"$set": {"updated_at": now(), "last_preview": full[:120] or "Generated image", "model_id": cfg["id"], "engine": "cloud"}})
+        yield sse("done", {"content": full, "image_id": image_id, "citations": citations, "id": msg.id})
+    except Exception as exc:
+        logger.warning("Generation failed: %s", type(exc).__name__)
+        detail = "The provider couldn't finish this request. Check your API key, provider balance and model access in Settings."
+        if isinstance(exc, ValueError):
+            detail = str(exc)[:250]
+        elif isinstance(exc, (TimeoutError, httpx.TimeoutException)):
+            detail = "The model took too long. Try a shorter request."
+        elif isinstance(exc, httpx.HTTPStatusError):
+            detail = f"The provider is unavailable (status {exc.response.status_code}). Please check its connection."
+        yield sse("error", {"message": detail})
+    finally:
+        await db.conversations.update_one({"id": conv_id}, {"$unset": {"busy_until": ""}})
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
-logger = logging.getLogger(__name__)
+@api.post("/conversations/{conv_id}/stream")
+async def stream(conv_id: str, body: SendBody, authorization: Optional[str] = Header(None)):
+    user, conv = await owned_conversation(conv_id, authorization)
+    if body.engine == "on_device":
+        raise HTTPException(400, "Offline messages never go to a cloud service.")
+    cfg = model_config(body.model_id or conv["model_id"])
+    api_key = await read_key(db, user['user_id'], cfg['cloud_provider'])
+    if cfg['kind'] == 'image':
+        try:
+            await init_storage()
+        except Exception as exc:
+            raise HTTPException(503, 'Image storage is unavailable. No generation request was sent.') from exc
+    lease = await db.conversations.update_one({"id": conv_id, "$or": [{"busy_until": {"$exists": False}}, {"busy_until": {"$lt": now()}}]}, {"$set": {"busy_until": now() + timedelta(minutes=5)}})
+    if not lease.modified_count:
+        raise HTTPException(409, "This conversation is already generating a reply.")
+    try:
+        msg = Message(id=str(uuid.uuid4()), conversation_id=conv_id, role="user", content=body.content, created_at=now())
+        await db.messages.insert_one(msg.model_dump())
+        update = {"updated_at": now(), "last_preview": body.content[:120]}
+        if conv["title"] == "New Chat":
+            update["title"] = body.content[:48]
+        await db.conversations.update_one({"id": conv_id}, {"$set": update})
+    except Exception:
+        await db.conversations.update_one({"id": conv_id}, {"$unset": {"busy_until": ""}})
+        raise
+    return StreamingResponse(generate(conv_id, user["user_id"], cfg, body, api_key), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@api.get("/health")
+@app.get("/health", include_in_schema=False)
+@app.head("/health", include_in_schema=False)
+async def health():
+    return {"status": "ok"}
+
+
+async def startup_tasks():
+    for collection, field in [("users", "user_id"), ("sessions", "session_token"), ("conversations", "id"), ("media", "id")]:
+        await db[collection].create_index(field, unique=True, name=field)
+    await db.users.create_index("email", unique=True, sparse=True, name="email")
+    await db.sessions.create_index("expires_at", expireAfterSeconds=0, name="expires_at_ttl")
+    await db.messages.create_index([("conversation_id", 1), ("created_at", 1)], name="conv_created")
+    await db.provider_keys.create_index([('user_id', 1), ('provider', 1)], unique=True)
+    await db.provider_keys.create_index('expires_at', expireAfterSeconds=0)
+    await db.key_attempts.create_index([('user_id', 1), ('period', 1)], unique=True)
+    await db.key_attempts.create_index('expires_at', expireAfterSeconds=0)
+    try:
+        await init_storage()
+    except Exception as exc:
+        logger.warning("Storage initialization deferred: %s", type(exc).__name__)
 
 
 @app.on_event("startup")
-async def start_index_build():
-    app.state.index_task = asyncio.create_task(ensure_indexes())
+async def startup():
+    app.state.startup_task = asyncio.create_task(startup_tasks())
 
 
 @app.on_event("shutdown")
-async def shutdown_db_client():
-    app.state.index_task.cancel()
+async def shutdown():
+    app.state.startup_task.cancel()
     with suppress(asyncio.CancelledError):
-        await app.state.index_task
+        await app.state.startup_task
     client.close()
+
+
+register_key_routes(api, db, get_current_user)
+app.include_router(api)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False, allow_methods=["*"], allow_headers=["*"])

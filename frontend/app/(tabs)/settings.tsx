@@ -1,153 +1,40 @@
-import React from "react";
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Ionicons from "@react-native-vector-icons/ionicons";
-import * as Haptics from "expo-haptics";
-
-import { makeStyles, useTheme } from "@/src/theme";
-import { useAuth } from "@/src/auth/auth-context";
-import { usePrefs } from "@/src/state/prefs";
-import { usesNativeTabs } from "@/src/navigation";
-
-const useStyles = makeStyles((colors) => ({
-  root: { flex: 1, backgroundColor: colors.surfaceSecondary },
-  header: {
-    paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12,
-    backgroundColor: colors.surfaceSecondary,
-  },
-  largeTitle: { color: colors.onSurface, fontSize: 34, fontWeight: "700", letterSpacing: -0.5 },
-  sectionLabel: {
-    color: colors.muted, fontSize: 13, fontWeight: "500",
-    paddingHorizontal: 20, paddingTop: 20, paddingBottom: 8,
-    textTransform: "uppercase", letterSpacing: 0.4,
-  },
-  group: {
-    marginHorizontal: 20, borderRadius: 14,
-    backgroundColor: colors.surface, overflow: "hidden",
-  },
-  row: {
-    flexDirection: "row", alignItems: "center",
-    paddingHorizontal: 16, paddingVertical: 14,
-    minHeight: 48,
-  },
-  rowLabel: { flex: 1, color: colors.onSurface, fontSize: 16 },
-  rowValue: { color: colors.muted, fontSize: 15, marginRight: 6 },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.divider, marginLeft: 16 },
-  tempTrack: {
-    flex: 1, height: 4, borderRadius: 2,
-    backgroundColor: colors.surfaceTertiary, marginHorizontal: 12, overflow: "hidden",
-  },
-  tempFill: { height: "100%", backgroundColor: colors.brandPrimary },
-  stepperGroup: { flexDirection: "row", alignItems: "center" },
-  stepperBtn: {
-    width: 28, height: 28, borderRadius: 14,
-    backgroundColor: colors.surfaceTertiary,
-    alignItems: "center", justifyContent: "center", marginHorizontal: 4,
-  },
-  input: {
-    color: colors.onSurface, fontSize: 15,
-    paddingHorizontal: 16, paddingVertical: 12, minHeight: 90,
-  },
-  footer: { color: colors.muted, fontSize: 12, paddingHorizontal: 20, paddingTop: 6 },
-  signOut: {
-    marginHorizontal: 20, marginTop: 24, borderRadius: 14,
-    backgroundColor: colors.surface, paddingVertical: 14, alignItems: "center",
-  },
-  signOutText: { color: colors.error, fontSize: 17, fontWeight: "500" },
-}));
+import React, { useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
+import { makeStyles, useTheme } from '@/src/theme';
+import { useAuth } from '@/src/auth/auth-context';
+import { usePrefs } from '@/src/state/prefs';
+import { useLibrary } from '@/src/local/library';
+import { fileSize } from '@/src/local/types';
+import { Icon, IconButton, Notice, SectionLabel } from '@/src/components/ui';
+import { Sheet } from '@/src/components/sheet';
 
 export default function SettingsScreen() {
-  const styles = useStyles();
-  const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
-  const { user, signOut } = useAuth();
-  const { prefs, setPrefs } = usePrefs();
-  const tabBarHeight = usesNativeTabs ? 0 : 64;
-  const bottomChrome = usesNativeTabs ? insets.bottom : 0;
-
-  const bumpTemp = (delta: number) => {
-    Haptics.selectionAsync().catch(() => {});
-    const next = Math.max(0, Math.min(2, Math.round((prefs.temperature + delta) * 10) / 10));
-    setPrefs({ temperature: next });
-  };
-
-  return (
-    <ScrollView
-      style={styles.root}
-      contentContainerStyle={{ paddingBottom: tabBarHeight + bottomChrome + 40 }}
-      testID="settings-screen"
-    >
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <Text style={styles.largeTitle}>Settings</Text>
-      </View>
-
-      <Text style={styles.sectionLabel}>Account</Text>
-      <View style={styles.group}>
-        <View style={styles.row}>
-          <Ionicons name="person-circle" size={24} color={colors.brandPrimary} style={{ marginRight: 10 }} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.rowLabel}>{user?.name || "Guest"}</Text>
-            {user?.email ? <Text style={styles.rowValue}>{user.email}</Text> : null}
-          </View>
-        </View>
-      </View>
-
-      <Text style={styles.sectionLabel}>Engine</Text>
-      <View style={styles.group}>
-        <View style={styles.row}>
-          <Text style={styles.rowLabel}>Run on device</Text>
-          <Switch
-            value={prefs.engine === "on_device"}
-            onValueChange={(v) => {
-              Haptics.selectionAsync().catch(() => {});
-              setPrefs({ engine: v ? "on_device" : "cloud" });
-            }}
-            trackColor={{ true: colors.success, false: colors.surfaceTertiary }}
-            testID="engine-toggle"
-          />
-        </View>
-      </View>
-      <Text style={styles.footer}>
-        On‑device engine requires a native build. In preview, responses come from the cloud engine.
-      </Text>
-
-      <Text style={styles.sectionLabel}>Generation</Text>
-      <View style={styles.group}>
-        <View style={styles.row}>
-          <Text style={styles.rowLabel}>Temperature</Text>
-          <View style={styles.tempTrack}>
-            <View style={[styles.tempFill, { width: `${(prefs.temperature / 2) * 100}%` }]} />
-          </View>
-          <Text style={styles.rowValue}>{prefs.temperature.toFixed(1)}</Text>
-          <View style={styles.stepperGroup}>
-            <Pressable style={styles.stepperBtn} onPress={() => bumpTemp(-0.1)} testID="temp-down">
-              <Ionicons name="remove" size={16} color={colors.onSurface} />
-            </Pressable>
-            <Pressable style={styles.stepperBtn} onPress={() => bumpTemp(0.1)} testID="temp-up">
-              <Ionicons name="add" size={16} color={colors.onSurface} />
-            </Pressable>
-          </View>
-        </View>
-        <View style={styles.divider} />
-        <View style={{ paddingHorizontal: 4, paddingVertical: 6 }}>
-          <Text style={{ paddingHorizontal: 12, paddingTop: 6, color: colors.muted, fontSize: 13 }}>
-            System prompt
-          </Text>
-          <TextInput
-            value={prefs.systemPrompt}
-            onChangeText={(t) => setPrefs({ systemPrompt: t })}
-            multiline
-            placeholder="You are a helpful assistant…"
-            placeholderTextColor={colors.muted}
-            style={styles.input}
-            testID="system-prompt-input"
-          />
-        </View>
-      </View>
-
-      <Pressable style={styles.signOut} onPress={() => signOut()} testID="sign-out-button">
-        <Text style={styles.signOutText}>Sign Out</Text>
-      </Pressable>
-    </ScrollView>
-  );
+  const s = useStyles(); const { colors } = useTheme(); const insets = useSafeAreaInsets(); const router = useRouter();
+  const { user, signOut, localOnly, useOffline: switchOffline } = useAuth(); const { prefs, setPrefs } = usePrefs(); const library = useLibrary();
+  const [confirm, setConfirm] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const tempAdjustable = prefs.engine === 'on_device' || ['gemini-flash', 'claude-sonnet', 'sonar'].includes(prefs.modelId);
+  const bump = (delta: number) => { setPrefs({ temperature: Math.max(0, Math.min(2, Math.round((prefs.temperature + delta) * 10) / 10)) }); Haptics.selectionAsync().catch(() => {}); };
+  const exit = async () => { setBusy(true); try { await signOut(); } catch { setError('Could not sign out. Please try again.'); } finally { setBusy(false); setConfirm(false); } };
+  return <KeyboardAvoidingView style={s.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}><ScrollView testID="settings-screen" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 110 }]}>
+    <Text testID="settings-title" style={s.title}>Settings</Text>
+    <View style={s.profile}><View style={s.profileBody}><Text testID="account-name" style={s.accountName}>{user?.name || 'Guest'}</Text><Text testID="account-provider" style={s.accountDetail}>{localOnly ? 'On-device workspace' : user?.email || 'Guest session'}</Text></View></View>
+    <SectionLabel testID="experience-section">Your experience</SectionLabel><View style={s.group}>
+      <Pressable testID="settings-cloud-keys-button" style={s.row} onPress={() => router.push('/keys')}><View style={s.icon}><Icon name="key-outline" sf="key" size={20} /></View><Text style={s.rowLabel}>Cloud API Keys</Text><Icon name="chevron-forward" sf="chevron.right" size={14} color={colors.muted} /></Pressable>
+      <Pressable testID="settings-model-button" style={s.row} onPress={() => router.push('/(tabs)/models')}><View style={s.icon}><Icon name="hardware-chip-outline" sf="cpu" color={colors.brandPrimary} size={20} /></View><Text style={s.rowLabel}>Default model</Text><Text testID="settings-current-model" style={s.value} numberOfLines={1}>{library.models.find(m => m.id === prefs.modelId)?.name || prefs.modelId}</Text><Icon name="chevron-forward" sf="chevron.right" size={14} color={colors.muted} /></Pressable>
+      <View style={[s.row, s.divider]}><View style={s.icon}><Icon name="contrast-outline" sf="circle.lefthalf.filled" color={colors.brandSecondary} size={20} /></View><Text style={s.rowLabel}>Appearance</Text><Text testID="appearance-value" style={s.value}>System</Text></View>
+    </View>
+    <SectionLabel testID="generation-section">Conversation</SectionLabel><View style={s.group}><View style={s.row}><Text style={s.rowLabel}>Creativity</Text><Text testID="temperature-value" style={s.value}>{prefs.temperature.toFixed(1)}</Text><IconButton testID="temp-down" icon="remove" sf="minus" label="Less creative" onPress={() => bump(-.1)} disabled={!tempAdjustable || prefs.temperature <= 0} /><IconButton testID="temp-up" icon="add" sf="plus" label="More creative" onPress={() => bump(.1)} disabled={!tempAdjustable || prefs.temperature >= 2} /></View><View style={[s.promptWrap, s.divider]}><Text style={s.promptLabel}>Personal instructions</Text><TextInput testID="system-prompt-input" style={s.input} multiline maxLength={4000} placeholder="How would you like your assistant to respond?" placeholderTextColor={colors.muted} value={prefs.systemPrompt} onChangeText={systemPrompt => setPrefs({ systemPrompt })} /></View></View>
+    <Text testID="temperature-help" style={s.caption}>{tempAdjustable ? 'Lower creativity is more focused. Higher is more exploratory.' : 'This model manages creativity automatically. This setting applies to compatible text models.'}</Text>
+    <SectionLabel testID="privacy-section">Privacy & storage</SectionLabel><View style={s.group}><View style={s.row}><View style={s.icon}><Icon name="folder-outline" sf="folder" color={colors.success} size={20} /></View><Text style={s.rowLabel}>Model files</Text><Text testID="model-storage-value" style={s.value}>{library.models.length} · {fileSize(library.models.reduce((sum, m) => sum + m.size, 0))}</Text></View><View style={[s.row, s.divider]}><View style={s.icon}><Icon name="chatbubble-outline" sf="bubble.left" color={colors.brandPrimary} size={20} /></View><Text style={s.rowLabel}>Local conversations</Text><Text testID="local-chat-count" style={s.value}>{library.chats.length}</Text></View></View>
+    <Text testID="privacy-explanation" style={s.caption}>Imported files and local chats remain in this app’s device storage, separate from your account. Cloud chats and images are stored with your account. Local data is not end-to-end encrypted by the app.</Text>
+    {!localOnly && <Pressable testID="switch-offline-mode" style={s.action} onPress={() => switchOffline().catch(() => setError('Could not switch modes.'))}><Icon name="phone-portrait-outline" sf="iphone" size={19} /><Text style={s.actionLabel}>Use on-device only</Text></Pressable>}
+    <Pressable testID="sign-out-button" style={s.action} onPress={() => setConfirm(true)}><Text style={[s.actionLabel, !localOnly && { color: colors.error }]}>{localOnly ? 'Sign in for cloud features' : 'Sign Out'}</Text></Pressable>
+    {!!error && <Notice testID="settings-error" text={error} error />}
+    <View style={s.brandFooter}><Text testID="app-version" style={s.footerVersion}>Version 1.0</Text></View>
+    <Sheet testID="signout-sheet" visible={confirm} title={localOnly ? 'Connect your account' : 'Sign out?'} onClose={() => !busy && setConfirm(false)}><Text testID="signout-warning" style={s.caption}>{localOnly ? 'Your local library stays on this device. Continue to sign-in options for cloud features.' : user?.auth_provider === 'guest' ? 'Guest history cannot be recovered after signing out. Imported models and local chats will remain on this device.' : 'Your cloud history will be here when you sign in again. Local files stay on this device.'}</Text><Pressable testID="confirm-signout-button" disabled={busy} style={s.confirm} onPress={exit}>{busy ? <ActivityIndicator color={colors.onInk} /> : <Text style={s.confirmLabel}>{localOnly ? 'Continue to Sign In' : 'Sign Out'}</Text>}</Pressable></Sheet>
+  </ScrollView></KeyboardAvoidingView>;
 }
+const useStyles = makeStyles(c => ({ root: { flex: 1, backgroundColor: c.background }, content: { paddingHorizontal: 22 }, title: { fontSize: 34, fontWeight: '700', letterSpacing: -1, color: c.onSurface, marginBottom: 26 }, profile: { flexDirection: 'row', alignItems: 'center', gap: 16, backgroundColor: c.grouped, padding: 18, borderRadius: 22 }, profileBody: { flex: 1 }, accountName: { fontSize: 19, color: c.onSurface, fontWeight: '600' }, accountDetail: { color: c.secondaryText, fontSize: 12, marginTop: 6, lineHeight: 18 }, group: { backgroundColor: c.grouped, borderRadius: 18, overflow: 'hidden' }, row: { flexDirection: 'row', alignItems: 'center', minHeight: 58, paddingHorizontal: 14, gap: 8 }, icon: { width: 30, alignItems: 'center', marginRight: 3 }, rowLabel: { color: c.onSurface, fontSize: 15, flex: 1 }, value: { color: c.secondaryText, fontSize: 13, maxWidth: '40%' }, divider: { borderTopWidth: .5, borderTopColor: c.subtleBorder }, promptWrap: { padding: 16 }, promptLabel: { fontSize: 13, fontWeight: '500', color: c.onSurface, marginBottom: 10 }, input: { fontSize: 15, color: c.onSurface, lineHeight: 23, minHeight: 75, textAlignVertical: 'top' }, caption: { fontSize: 12, color: c.secondaryText, lineHeight: 18, paddingHorizontal: 4, marginTop: 10 }, action: { marginTop: 18, height: 54, borderRadius: 16, backgroundColor: c.grouped, justifyContent: 'center', alignItems: 'center', gap: 9, flexDirection: 'row' }, actionLabel: { color: c.onSurface, fontSize: 16, fontWeight: '500' }, brandFooter: { alignItems: 'center', marginTop: 32 }, footerName: { color: c.secondaryText, fontSize: 12, fontWeight: '600' }, footerVersion: { color: c.muted, fontSize: 11, marginTop: 5 }, confirm: { height: 54, justifyContent: 'center', alignItems: 'center', backgroundColor: c.ink, borderRadius: 16, marginTop: 20 }, confirmLabel: { color: c.onInk, fontSize: 16, fontWeight: '600' } }));

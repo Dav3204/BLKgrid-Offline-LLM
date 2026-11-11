@@ -1,0 +1,103 @@
+import struct
+
+await page.set_viewport_size({'width': 390, 'height': 844})
+api_calls = []
+page.on('request', lambda r: api_calls.append(r.url) if '/api/' in r.url else None)
+local_id = None
+model_id = None
+fixture = {'name': 'TEST_format_only.gguf', 'mimeType': 'application/octet-stream', 'buffer': b'GGUF' + struct.pack('<IQQ', 3, 0, 0)}
+try:
+    await page.wait_for_selector('[data-testid="offline-entry-button"]', timeout=30000)
+    await page.context.set_offline(True)
+    await page.get_by_test_id('offline-entry-button').click(force=True)
+    await page.wait_for_selector('[data-testid="chats-empty"]', timeout=15000)
+    print('PASS offline login without network; calls:', api_calls)
+    await page.get_by_test_id('new-chat-fab').click(force=True)
+    await page.wait_for_selector('[data-testid="import-model-button"]')
+    print('PASS new local chat without model directs to import')
+    await page.context.set_offline(False)
+    for payload, expected in [
+        ({'name': 'TEST_bad.txt', 'mimeType': 'text/plain', 'buffer': fixture['buffer']}, 'Choose a .gguf'),
+        ({'name': 'TEST_bad.gguf', 'mimeType': 'application/octet-stream', 'buffer': b'BAD!' + bytes(20)}, 'not a valid GGUF'),
+        ({'name': 'TEST_version.gguf', 'mimeType': 'application/octet-stream', 'buffer': b'GGUF' + struct.pack('<IQQ', 1, 0, 0)}, 'version is not supported')]:
+        async with page.expect_file_chooser() as picker:
+            await page.get_by_test_id('import-model-button').click(force=True)
+        await (await picker.value).set_files(payload)
+        await page.wait_for_function('(text)=>document.querySelector("[data-testid=model-feedback]")?.textContent.includes(text)', arg=expected)
+        print('PASS file rejection:', payload['name'])
+    async with page.expect_file_chooser() as picker:
+        await page.get_by_test_id('import-model-button').click(force=True)
+    await (await picker.value).set_files(fixture)
+    await page.wait_for_selector('[data-testid^="local-model-name-"]')
+    model_id = (await page.locator('[data-testid^="manage-model-local-model-"]').first.get_attribute('data-testid')).replace('manage-model-', '')
+    print('PASS GGUF format-only fixture imported; NOT an inference model:', model_id)
+    async with page.expect_file_chooser() as picker:
+        await page.get_by_test_id('import-model-button').click(force=True)
+    await (await picker.value).set_files(fixture)
+    await page.wait_for_function('()=>document.querySelector("[data-testid=model-feedback]")?.textContent.includes("already in your library")')
+    assert await page.locator('[data-testid^="local-model-name-"]').count() == 1
+    print('PASS duplicate file rejected')
+    await page.get_by_test_id('manage-model-' + model_id).click(force=True)
+    await page.wait_for_timeout(350)
+    await page.get_by_test_id('rename-model-input').fill('TEST_Renamed format fixture')
+    await page.get_by_test_id('save-model-name').click(force=True)
+    await page.wait_for_function('(id)=>document.querySelector(`[data-testid="local-model-name-${id}"]`)?.textContent === "TEST_Renamed format fixture"', arg=model_id)
+    await page.reload()
+    await page.wait_for_selector('[data-testid="model-segments-1"]', timeout=30000)
+    print('After reload selected segment:', await page.locator('[data-testid="model-segments"] [aria-selected="true"]').inner_text())
+    await page.get_by_test_id('model-segments-1').click(force=True)
+    await page.wait_for_selector('[data-testid="local-model-name-' + model_id + '"]', timeout=30000)
+    assert await page.get_by_test_id('local-model-name-' + model_id).inner_text() == 'TEST_Renamed format fixture'
+    print('PASS rename and library persistence after reload')
+    await page.get_by_test_id('tab-chats').click(force=True)
+    await page.get_by_test_id('new-chat-fab').click(force=True)
+    await page.wait_for_selector('[data-testid="chat-offline-unavailable"]')
+    local_id = page.url.split('/chat/')[1].split('?')[0]
+    await page.get_by_test_id('chat-input').fill('TEST_must never upload')
+    assert await page.get_by_test_id('chat-send-button').is_disabled()
+    print('PASS local chat blocked honestly; send disabled, no cloud fallback')
+    await page.get_by_test_id('chat-back-button').click(force=True)
+    await page.get_by_test_id('conversation-row-' + local_id).click(force=True)
+    await page.wait_for_selector('[data-testid="chat-offline-unavailable"]')
+    print(('FAIL' if api_calls else 'PASS') + ' local creation/reopening and library API calls: ' + str(api_calls))
+    await page.emulate_media(color_scheme='dark')
+    await page.wait_for_timeout(300)
+    await page.screenshot(path='/tmp/local-dark.jpg', quality=40, full_page=False)
+    print('DARK background:', await page.get_by_test_id('chat-screen').evaluate('(el)=>getComputedStyle(el).backgroundColor'))
+    await page.set_viewport_size({'width':320,'height':844})
+    await page.screenshot(path='/tmp/local-small.jpg', quality=40, full_page=False)
+    print('SMALL composer bounds:', await page.get_by_test_id('chat-input').bounding_box())
+    await page.get_by_test_id('delete-chat-button').click(force=True)
+    await page.wait_for_timeout(350)
+    await page.get_by_test_id('delete-chat-sheet-close').click(force=True)
+    await page.get_by_test_id('delete-chat-button').click(force=True)
+    await page.wait_for_timeout(350)
+    await page.get_by_test_id('confirm-delete-chat').click(force=True)
+    await page.wait_for_selector('[data-testid="chats-empty"]')
+    print('PASS local delete confirmation and cancellation')
+    await page.set_viewport_size({'width':390,'height':844})
+    await page.get_by_test_id('tab-models').click(force=True)
+    await page.get_by_test_id('manage-model-' + model_id).click(force=True)
+    await page.wait_for_timeout(350)
+    await page.get_by_test_id('delete-model-button').click(force=True)
+    assert await page.get_by_test_id('delete-model-warning').is_visible()
+    await page.get_by_test_id('manage-model-sheet-close').click(force=True)
+    assert await page.get_by_test_id('local-model-name-' + model_id).is_visible()
+    await page.get_by_test_id('manage-model-' + model_id).click(force=True)
+    await page.wait_for_timeout(350)
+    await page.get_by_test_id('delete-model-button').click(force=True)
+    await page.get_by_test_id('confirm-delete-model').click(force=True)
+    await page.wait_for_function('()=>!document.querySelector("[data-testid^=local-model-name-]")')
+    await page.reload()
+    await page.wait_for_selector('[data-testid="model-segments-1"]', timeout=30000)
+    await page.get_by_test_id('model-segments-1').click(force=True)
+    await page.wait_for_selector('[data-testid="import-model-button"]', timeout=30000)
+    assert await page.locator('[data-testid^="local-model-name-"]').count() == 0
+    print('PASS model removal persists')
+    print(('FAIL' if api_calls else 'PASS') + ' entire offline flow API calls: ' + str(api_calls))
+except Exception as e:
+    print('FAIL offline flow:',str(e))
+    await page.screenshot(path='/tmp/offline-failure.jpg', quality=40, full_page=False)
+    print('API calls:',api_calls)
+error_text = await page.evaluate("""() => {const errorElements = Array.from(document.querySelectorAll('.error, [class*="error"], [id*="error"]'));return errorElements.map(el => el.textContent).join(", ");}""")
+print(f'Found error message: {error_text}' if error_text else 'No error messages found on the page')

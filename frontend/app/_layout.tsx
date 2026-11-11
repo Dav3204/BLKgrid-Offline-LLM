@@ -1,7 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Stack, useRouter, useSegments } from "expo-router";
-import { useEffect } from "react";
-import { ActivityIndicator, LogBox, StyleSheet, View } from "react-native";
+import { Stack } from "expo-router";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -11,32 +10,26 @@ import { StatusBar } from "expo-status-bar";
 import { ErrorBoundary } from "@/src/components/error-boundary";
 import { queryClient } from "@/src/query-client";
 import { AuthProvider, useAuth } from "@/src/auth/auth-context";
-import { PrefsProvider } from "@/src/state/prefs";
+import { PrefsProvider, usePrefs } from "@/src/state/prefs";
 import { useTheme } from "@/src/theme";
+import { LibraryProvider, useLibrary } from "@/src/local/library";
 
-LogBox.ignoreAllLogs(true);
 
-// Root-layout gate: a single owner of auth-driven navigation. When the auth
-// state changes, this effect moves the user and no screen navigates on its own.
-function AuthGate() {
+// Do not mount any route/query before persisted privacy preferences are known.
+function RootNavigator() {
   const { status } = useAuth();
-  const segments = useSegments();
-  const router = useRouter();
-
-  useEffect(() => {
-    if (status === "loading") return;
-    const inAuthGroup = segments[0] === "(auth)";
-    if (status === "unauthenticated" && !inAuthGroup) {
-      router.replace("/(auth)/login");
-    } else if (status === "authenticated" && inAuthGroup) {
-      router.replace("/(tabs)/chats");
-    }
-  }, [status, segments, router]);
-
-  if (status === "loading") {
-    return <LoadingScreen />;
-  }
-  return null;
+  const { ready: prefsReady } = usePrefs();
+  const { ready: libraryReady } = useLibrary();
+  if (status === 'loading' || !prefsReady || !libraryReady) return <LoadingScreen />;
+  return <Stack screenOptions={{ headerShown: false }}>
+    <Stack.Screen name="index" />
+    <Stack.Protected guard={status === 'unauthenticated'}><Stack.Screen name="(auth)" /></Stack.Protected>
+    <Stack.Protected guard={status === 'authenticated'}>
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="chat/[id]" options={{ presentation: 'card', animation: 'slide_from_right' }} />
+      <Stack.Screen name="keys" options={{ presentation: 'card', animation: 'slide_from_right' }} />
+    </Stack.Protected>
+  </Stack>;
 }
 
 function LoadingScreen() {
@@ -58,13 +51,10 @@ export default function RootLayout() {
               <BottomSheetModalProvider>
                 <AuthProvider>
                   <PrefsProvider>
+                    <LibraryProvider>
                     <StatusBar style="auto" />
-                    <AuthGate />
-                    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "transparent" } }}>
-                      <Stack.Screen name="(auth)" />
-                      <Stack.Screen name="(tabs)" />
-                      <Stack.Screen name="chat/[id]" options={{ presentation: "card", animation: "slide_from_right" }} />
-                    </Stack>
+                    <RootNavigator />
+                    </LibraryProvider>
                   </PrefsProvider>
                 </AuthProvider>
               </BottomSheetModalProvider>
@@ -78,5 +68,5 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  loading: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
+  loading: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
 });

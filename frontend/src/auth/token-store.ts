@@ -1,28 +1,10 @@
-import * as SecureStore from "expo-secure-store";
-import { Platform } from "react-native";
-
-const KEY = "session_token";
-
-// SecureStore is native-only. On web we fall back to localStorage.
+import * as SecureStore from 'expo-secure-store';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+const KEY = 'session_token';
+// Native credentials use the OS keychain. AsyncStorage is a preview-only fallback.
 export const tokenStore = {
-  async get(): Promise<string | null> {
-    if (Platform.OS === "web") {
-      try { return globalThis.localStorage?.getItem(KEY) ?? null; } catch { return null; }
-    }
-    return SecureStore.getItemAsync(KEY);
-  },
-  async set(token: string) {
-    if (Platform.OS === "web") {
-      try { globalThis.localStorage?.setItem(KEY, token); } catch {}
-      return;
-    }
-    await SecureStore.setItemAsync(KEY, token);
-  },
-  async clear() {
-    if (Platform.OS === "web") {
-      try { globalThis.localStorage?.removeItem(KEY); } catch {}
-      return;
-    }
-    await SecureStore.deleteItemAsync(KEY);
-  },
+  get: () => Platform.OS === 'web' ? AsyncStorage.getItem(KEY) : SecureStore.getItemAsync(KEY),
+  set: (value: string) => Platform.OS === 'web' ? AsyncStorage.setItem(KEY, value) : SecureStore.setItemAsync(KEY, value),
+  clear: () => Platform.OS === 'web' ? AsyncStorage.removeItem(KEY) : SecureStore.deleteItemAsync(KEY),
 };

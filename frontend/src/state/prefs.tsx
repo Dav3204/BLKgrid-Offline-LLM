@@ -12,7 +12,7 @@ export type Prefs = {
 
 const DEFAULT_PREFS: Prefs = {
   engine: "cloud",
-  modelId: "llama-3.2-1b",
+  modelId: "gpt-5.4-mini",
   temperature: 0.7,
   systemPrompt: "",
 };
@@ -30,7 +30,14 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       try {
         const raw = await AsyncStorage.getItem(KEY);
-        if (raw) setPrefsState({ ...DEFAULT_PREFS, ...JSON.parse(raw) });
+        if (raw) {
+          const stored = { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+          const aliases: Record<string, string> = { 'llama-3.2-1b': 'gpt-5.4-mini', 'phi-3-mini': 'gpt-5.4', 'gemma-2b': 'gemini-flash', 'claude-haiku': 'claude-sonnet' };
+          stored.modelId = aliases[stored.modelId] || stored.modelId;
+          if (stored.modelId.startsWith('custom-')) stored.modelId = DEFAULT_PREFS.modelId;
+          stored.engine = stored.modelId.startsWith('local-model-') ? 'on_device' : 'cloud';
+          setPrefsState(stored);
+        }
       } catch {}
       setReady(true);
     })();

@@ -79,4 +79,7 @@ agenthub/agents/youtube/db
 memory/test_credentials.md
 
 # Mobile development
-android-sdk/
+android-sdk/frontend/node_modules/llama.rn/ios/rnllama.xcframework/ios-arm64/dSYMs/rnllama.framework.dSYM/Contents/Resources/DWARF/rnllama
+frontend/node_modules/llama.rn/ios/rnllama.xcframework/tvos-arm64/dSYMs/rnllama.framework.dSYM/Contents/Resources/DWARF/rnllama
+frontend/node_modules/llama.rn/ios/rnllama.xcframework/ios-arm64_x86_64-simulator/dSYMs/rnllama.framework.dSYM/Contents/Resources/DWARF/rnllama
+frontend/node_modules/llama.rn/ios/rnllama.xcframework/tvos-arm64_x86_64-simulator/dSYMs/rnllama.framework.dSYM/Contents/Resources/DWARF/rnllama

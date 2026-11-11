@@ -101,3 +101,63 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+
+# CURRENT CONTRACT OVERRIDE (BLKgrid): user now requires personal provider keys.
+# Previous shared-key generation pass results are historical, not proof of BYOK.
+# New key APIs, encrypted storage, missing-key lock, all gates, icon branding and
+# typing login require testing. No personal real key is supplied; do not bypass
+# gates with shared credentials. Managed storage currently401, preflight prevents
+# billed generation while unavailable. Read latest /app/memory/PRD.md first.
+
+user_problem_statement: "Continue Apple-style Private Intelligence mobile app, pending Google auth, Perplexity, image generation, imported GGUF model organisation and true offline native chat. User skipped Perplexity API key."
+backend:
+  - task: "Real cloud chat, generated images, ownership, managed auth, unavailable Sonar"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: high
+    needs_retesting: false
+    status_history:
+      - working: NA
+        agent: main
+        comment: "Implemented provider-specific generation, real object storage, authenticated media, Google session exchange, validators and cross-user deletion protection. Sonar key skipped; expect explicit unavailable."
+      - working: true
+        agent: testing
+        comment: "Iteration 2: 16/16 current-contract pytest cases pass on public preview, including REAL GPT chat, both Nano Banana variants, ownership/private media, validation, concurrent lease and logout. Initial cache-header test assertion adjusted for stricter ingress no-store. No backend product failures."
+frontend:
+  - task: "Apple UI, imports and local/cloud flows"
+    implemented: true
+    working: false
+    file: "/app/frontend/app"
+    stuck_count: 0
+    priority: high
+    needs_retesting: true
+    status_history:
+      - working: NA
+        agent: main
+        comment: "Rebuilt main screens and chat. Native GGUF library/import/runtime isolated from web; browser imports use IndexedDB, native execution has truthful blocked state. tsc/ESLint clean; login and models screenshot smoke passed."
+      - working: false
+        agent: testing
+        comment: "Iteration 2: guest real chat/search/persistence and offline import validation/duplicates/live rename pass. STOPPED at RN empty-string-in-View Expo error overlay (chat line 31), blocking navigation. Offline Models reload calls /api/models and selects Cloud before hydration; chat model selection reverts on reopen without send. Detailed RCA and remaining unexecuted UI coverage in test_reports/iteration_2.json. No application fixes made."
+metadata:
+  created_by: main_agent
+  version: '2.0'
+  test_sequence: 2
+  run_ui: true
+test_plan:
+  current_focus:
+    - "Cloud streamed reply and image generation real provider tests"
+    - "Auth, ownership validation and protected media"
+    - "File import/validation/rename/delete/persistence and offline-only mode"
+    - "Phone UI light/dark, chat model selection, stop and errors"
+  stuck_tasks: []
+  test_all: true
+  test_priority: high_first
+agent_communication:
+  - agent: main
+    message: "Use current test_credentials.md; no reusable Google/Apple account. Do not consider browser GGUF runtime unavailability a bug. User requested compatible native offline models; need real device follow-up, no simulated remote fallback. Cloud legacy model IDs intentionally migrate to truthful GPT names."
+  - agent: testing
+    message: "P0 RN overlay must be fixed before further UI testing. Gate screen/query mounting during hydration, sync offline segment, persist model selection immediately. Backend 16/16 passes with real chat and both real image variants. Report iteration_2.json; native inference, real identity consent, and blocked UI flows remain unverified. Exact-ID test data cleanup completed."
+  - agent: main
+    message: "Fixed raw empty-string children, replaced sibling loading gate with hydrated RootNavigator and Stack.Protected, useCloudModels now requires authenticated !localOnly, so segments initialise after hydration. Added PATCH /conversations/:id/model and local save on selection with async modelSaving. Muted/warning contrast and segmented targets corrected. Need previously blocked UI coverage and new PATCH API checks. Also found repeated inherited Haiku provider errors in logs: replaced with documented claude-sonnet-4-6 labelled Claude Sonnet 4.6; must verify real Sonnet and Gemini text, no silent fallback."

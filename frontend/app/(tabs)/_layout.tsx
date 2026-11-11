@@ -1,10 +1,9 @@
 import React from "react";
-import { Platform } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 import { Tabs } from "expo-router";
 import { NativeTabs } from "expo-router/unstable-native-tabs";
 import { BlurView } from "expo-blur";
-import { StyleSheet } from "react-native";
-import Ionicons from "@react-native-vector-icons/ionicons";
+import { Icon } from "@/src/components/ui";
 
 import { usesNativeTabs } from "@/src/navigation";
 import { useTheme } from "@/src/theme";
@@ -15,15 +14,15 @@ export default function TabsLayout() {
   if (usesNativeTabs) {
     return (
       <NativeTabs>
-        <NativeTabs.Trigger name="chats">
+        <NativeTabs.Trigger name="chats" testID="tab-chats">
           <NativeTabs.Trigger.Icon sf="bubble.left.and.bubble.right.fill" />
           <NativeTabs.Trigger.Label>Chats</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="models">
+        <NativeTabs.Trigger name="models" testID="tab-models">
           <NativeTabs.Trigger.Icon sf="cpu" />
           <NativeTabs.Trigger.Label>Models</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="settings">
+        <NativeTabs.Trigger name="settings" testID="tab-settings">
           <NativeTabs.Trigger.Icon sf="gearshape.fill" />
           <NativeTabs.Trigger.Label>Settings</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
@@ -38,8 +37,8 @@ export default function TabsLayout() {
         tabBarActiveTintColor: colors.brandPrimary,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {
-          backgroundColor: Platform.OS === "web" ? colors.surface : "transparent",
-          borderTopColor: colors.border,
+          backgroundColor: Platform.OS === "web" ? colors.glass : "transparent",
+          borderTopColor: colors.subtleBorder,
           position: "absolute",
           ...(Platform.OS === "web" ? { height: 64 } : {}),
         },
@@ -58,21 +57,24 @@ export default function TabsLayout() {
         name="chats"
         options={{
           title: "Chats",
-          tabBarIcon: ({ color, size }) => <Ionicons name="chatbubbles" size={size} color={color} />,
+          tabBarButtonTestID: 'tab-chats',
+          tabBarIcon: ({ color, size }) => <Icon name="chatbubbles-outline" sf="bubble.left.and.bubble.right" size={size} color={color} />,
         }}
       />
       <Tabs.Screen
         name="models"
         options={{
           title: "Models",
-          tabBarIcon: ({ color, size }) => <Ionicons name="hardware-chip" size={size} color={color} />,
+          tabBarButtonTestID: 'tab-models',
+          tabBarIcon: ({ color, size }) => <Icon name="layers-outline" sf="square.stack.3d.up" size={size} color={color} />,
         }}
       />
       <Tabs.Screen
         name="settings"
         options={{
           title: "Settings",
-          tabBarIcon: ({ color, size }) => <Ionicons name="settings-sharp" size={size} color={color} />,
+          tabBarButtonTestID: 'tab-settings',
+          tabBarIcon: ({ color, size }) => <Icon name="settings-outline" sf="gearshape" size={size} color={color} />,
         }}
       />
     </Tabs>

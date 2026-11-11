@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Private Intelligence",
+    "name": "BLKgrid",
     "slug": "frontend",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,14 +8,16 @@
     "scheme": "frontend",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "icon": "./assets/BLKgrid.icon",
       "supportsTablet": true,
       "bundleIdentifier": "com.emergent.aiiosstudio.wawdyk",
       "usesAppleSignIn": true
     },
     "android": {
+      "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#000000"
+        "backgroundColor": "#202225"
       },
       "package": "com.emergent.aiiosstudio.wawdyk"
     },
@@ -41,7 +43,8 @@
       "expo-web-browser",
       "expo-status-bar",
       "expo-apple-authentication",
-      "@react-native-vector-icons/ionicons"
+      "@react-native-vector-icons/ionicons",
+      ["llama.rn", { "enableEntitlements": true, "entitlementsProfile": "production", "forceCxx20": true, "enableOpenCLAndHexagon": false }]
     ],
     "experiments": {
       "typedRoutes": true

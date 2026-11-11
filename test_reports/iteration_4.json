@@ -1,0 +1,71 @@
+{
+  "summary": "Latest BLKgrid BYOK tested through public preview. Final pytest 14/14 passes (live API gates/lifecycle, isolated verification/encryption unit checks and asset checks). Mobile 390/320 light/dark exercised masked key entry, live invalid OpenAI rejection, unverified Perplexity lifecycle, removal/cancel, existing chat locking and account-cache isolation. Offline import/rename/remove, local chat/model persistence and hydration passed with zero /api traffic and no raw-text errors. Found root-route Back failure; minor contrast/accessibility misses. No production changes or live generation with fake keys.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/conversations/{id}/stream (image)", "issue": "Known managed storage blocker persists: init returns 401; image stream safely returns 503 before inserting messages or generating. Both image models advertise unavailable even with an encrypted fake Google fixture. Underlying storage authorization cause remains unproven; no re-provisioning attempted.", "priority": "HIGH"}
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "CloudKeysScreen / ChatScreen Back", "issue": "Reload /keys or open a saved /chat/{id} as the root route, then tap Back: no navigation occurs and Expo displays 'The action GO_BACK was not handled by any navigator'. Reproduced on both screens. Normal pushed-route Back works. Continued remaining coverage with explicit test-only navigation to /models.", "testID": "keys-back-button, chat-back-button", "priority": "HIGH"},
+      {"component": "Segments web accessibility", "issue": "Selected On Device renders role=tab but no aria-selected attribute. Verified outerHTML while the On Device panel is visibly selected; screen readers cannot determine selected tab through standard web semantics.", "testID": "model-segments-1", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Light Keys / Models (source-review)", "issues": ["Small blue links use #007AFF on white (~4.02:1), and small red Notice error text uses #FF3B30 on white (~3.55:1), below 4.5:1. The prior muted/warning contrast defects and segmented 44px targets have been corrected."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_byok_iteration4.py",
+    "/app/test_reports/pytest/iteration_4.xml",
+    "/app/tests/ui_byok_iteration4.py",
+    "/app/tests/ui_continue_iteration4.py",
+    "/app/tests/ui_offline_iteration4.py",
+    "/app/tests/ui_isolation_iteration4.py",
+    "/app/tests/prepare_ui_iteration4.py",
+    "/app/test_reports/screenshots/iteration4_chats_locked.jpeg",
+    "/app/test_reports/screenshots/iteration4_existing_chat_locked.jpeg",
+    "/app/test_reports/screenshots/iteration4_login_dark320.jpeg",
+    "/app/test_reports/screenshots/iteration4_local_chat_dark320.jpeg",
+    "/app/test_reports/screenshots/iteration4_key_sheet_dark320.jpeg",
+    "/root/.emergent/automation_output/20261111_231744_7e5d503ab4e1/console_20261111_231744.log",
+    "/root/.emergent/automation_output/20261111_231902_363a9a2f3992/console_20261111_231902.log",
+    "/root/.emergent/automation_output/20261111_232011_869834ef5606/console_20261111_232011.log",
+    "/root/.emergent/automation_output/20261111_232039_016cda36ecec/console_20261111_232039.log"
+  ],
+  "action_items": [
+    "Add a safe Back fallback when router has no navigation history (Keys -> Settings, Chat -> Chats); retest root/deep-link/reload and normal push navigation.",
+    "Expose selected tab state in web accessibility; darken small light-theme link/error colors.",
+    "Keep image models disabled until storage authorization is restored; coordinate with support, do not assume a credential/recharge cause.",
+    "Real personal-key BYOK text/search/image generation remains UNVERIFIED. Run valid-provider verification and billed generation only with authorized real keys. Validate Google/Apple real account recovery and native icon/GGUF inference on devices."
+  ],
+  "critical_code_review_comments": [
+    "Keys and Chat use router.back() unconditionally; root routes have no previous stack entry, causing the reproduced unhandled GO_BACK toast.",
+    "No-key create/PATCH/stream each read the matching personal credential; no shared-key generation fallback was found. Encryption payload binds user/provider and transplanted ciphertext is rejected. Raw validation inputs are redacted.",
+    "MOCKED: only isolated ASGI verification-success and read-only provider-response unit tests. Production routes/providers were not mocked. Public invalid-key checks were real OpenAI/Anthropic/Gemini requests. Fake Perplexity keys were saved unverified without verification HTTP or paid generation.",
+    "Actual cloud PATCH changes GPT mini to GPT 5.4 and persists before any generation, using a test-only encrypted fake credential from the isolated verification fixture. Local UI switching also persists across reload.",
+    "PNG icon/Android/splash/favicon paths exist and point to supplied circle artwork; ios.icon targets the preserved Icon Composer directory. No Logo imports, siri-glow or sparkle icons found in app/src TSX. Native icon rendering unverified.",
+    "Historical backend/expo log errors predate this run; current provider failures are expected invalid-key responses and managed storage401. Current offline/chat/settings exercised without raw-text errors."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_byok_iteration4.py",
+    "/app/tests/ui_byok_iteration4.py",
+    "/app/tests/ui_continue_iteration4.py",
+    "/app/tests/ui_offline_iteration4.py",
+    "/app/tests/ui_isolation_iteration4.py",
+    "/app/tests/prepare_ui_iteration4.py",
+    "/app/memory/test_credentials.md",
+    "/app/test_reports/ui_created_ids4.json",
+    "/app/test_reports/pytest/iteration_4.xml",
+    "/app/test_reports/screenshots/",
+    "/app/test_reports/iteration_4.json"
+  ],
+  "success_rate": {"backend": "100% (14/14 final selected tests; includes unit and asset checks, not live generation)", "frontend": "Partial: core BYOK/offline flows passed; root Back failed on Keys and Chat. Not a complete production/native pass."},
+  "seed_data_creation": "No seeds/resets or existing-user changes. Two pytest runs each created two TEST_BYOK guest users, exact-ID fixtures and conversations, all cleaned. UI created three isolated Guest identities; exact-ID cleanup removed their keys/attempts/sessions/conversations/messages and users. Temporary session JSON was deleted. Two 24-byte header-only GGUF fixtures (not inference weights) and test local chat were removed via UI.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Iteration3 was interrupted; old shared-key tests were NOT rerun because obsolete. Use EXPO_PUBLIC_BACKEND_URL from frontend env (EXPO_BACKEND_URL absent). New pytest file is BYOK-compatible; do not run legacy live-generation suites with fake keys. Same-account cross-session persistence proved with a second test-only DB session, not real OAuth across devices. No real personal keys available. Browser runner must eval compiled top-level-await in one shared namespace containing page. Modal interactions need settled bounding boxes; initial Save outside-viewport failure was transient animation, corrected by test wait and passed. aria-selected is absent; assert visible On Device panel instead for functionality. Continuation scripts depend on an ephemeral session fixture which cleanup deleted; rerun fresh full flow after Back fix or prepare isolated identities again. No auth playbook files/tool available. Google/Apple consent, native keyboard/inference/icons and live BYOK generation are untested.",
+  "rca_of_issue": "Root Back: auth hydration mounts current deep route as the only stack entry after reload. Unconditional router.back() dispatches GO_BACK with nothing to pop. Repro1: guest -> Settings -> Cloud API Keys -> save fake Perplexity -> reload -> Back. Repro2: authenticated direct saved /chat/{id} -> Back. Both stay on same screen and show unhandled-action toast. Mitigation: canGoBack guard with appropriate replace fallback. Offline regression resolved: navigator waits for auth/preferences/library before route mounting; tests recorded zero API traffic through entry, Keys/Models/chat reload/import/model switch/removal. Storage401 confirmed by backend logs; upstream authorization cause remains unknown."
+}
