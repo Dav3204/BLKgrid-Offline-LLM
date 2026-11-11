@@ -1,0 +1,183 @@
+{
+  "app_name": "Private Intelligence",
+  "personality": "1 iOS-Native Clean fused with Apple Intelligence and Messages styling",
+  "personality_one_liner": "An Apple-native, on-device AI assistant blending Messages-style conversations with the glowing magic of Apple Intelligence.",
+  "color": {
+    "surface": "#FFFFFF",
+    "onSurface": "#000000",
+    "surfaceSecondary": "#F2F2F7",
+    "onSurfaceSecondary": "#000000",
+    "surfaceTertiary": "#E5E5EA",
+    "onSurfaceTertiary": "#000000",
+    "surfaceInverse": "#1C1C1E",
+    "onSurfaceInverse": "#FFFFFF",
+    "brand": "#007AFF",
+    "onBrand": "#FFFFFF",
+    "brandPrimary": "#007AFF",
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#5856D6",
+    "onBrandSecondary": "#FFFFFF",
+    "brandTertiary": "#E5F1FF",
+    "onBrandTertiary": "#007AFF",
+    "success": "#34C759",
+    "onSuccess": "#FFFFFF",
+    "warning": "#FF9500",
+    "onWarning": "#FFFFFF",
+    "error": "#FF3B30",
+    "onError": "#FFFFFF",
+    "info": "#007AFF",
+    "onInfo": "#FFFFFF",
+    "border": "#3C3C434A",
+    "borderStrong": "#3C3C43",
+    "divider": "#3C3C434A",
+    "muted": "#3C3C4399",
+    "siriGlowStops": ["#32C5FF", "#D783FF", "#FF9343", "#FF4C65"]
+  },
+  "color_dark": {
+    "surface": "#000000",
+    "onSurface": "#FFFFFF",
+    "surfaceSecondary": "#1C1C1E",
+    "onSurfaceSecondary": "#FFFFFF",
+    "surfaceTertiary": "#2C2C2E",
+    "onSurfaceTertiary": "#FFFFFF",
+    "surfaceInverse": "#FFFFFF",
+    "onSurfaceInverse": "#000000",
+    "brand": "#0A84FF",
+    "onBrand": "#FFFFFF",
+    "brandPrimary": "#0A84FF",
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#5E5CE6",
+    "onBrandSecondary": "#FFFFFF",
+    "brandTertiary": "#0A84FF33",
+    "onBrandTertiary": "#0A84FF",
+    "success": "#32D74B",
+    "onSuccess": "#FFFFFF",
+    "warning": "#FF9F0A",
+    "onWarning": "#FFFFFF",
+    "error": "#FF453A",
+    "onError": "#FFFFFF",
+    "info": "#0A84FF",
+    "onInfo": "#FFFFFF",
+    "border": "#EBEBF54A",
+    "borderStrong": "#EBEBF5",
+    "divider": "#EBEBF54A",
+    "muted": "#EBEBF599",
+    "siriGlowStops": ["#32C5FF", "#D783FF", "#FF9343", "#FF4C65"]
+  },
+  "typography": {
+    "displayFontFamily": "System",
+    "textFontFamily": "System",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Apply native iOS rhythm. Settings screens use grouped inset list spacing. Chat uses tight vertical padding between bubbles.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 10,
+    "md": 14,
+    "lg": 20,
+    "xl": 28,
+    "pill": 999
+  },
+  "shadow_tier": "1",
+  "navigation": "bottom_tabs",
+  "icon_set": "Ionicons",
+  "glassmorphism": {
+    "enabled": "true",
+    "do's": [
+      "Use heavy blur (expo-blur) on the tab bar and header over scrolling content.",
+      "Use blur on the iMessage-style compose bar background.",
+      "Apply subtle blur overlay to Siri gradient borders."
+    ],
+    "dont's": [
+      "Don't blur chat bubbles themselves; they should be solid surfaceSecondary or brandPrimary.",
+      "Don't blur general Settings list rows."
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-blur",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Chats List",
+      "purpose": "A native-feeling index of previous conversations, matching Apple Music/Messages large-title layout.",
+      "states": {
+        "loading": "Centered system spinner.",
+        "empty": "Subtle text 'No messages' with a primary CTA to 'Start Chat'.",
+        "error": "Failed to load chats, Retry button."
+      },
+      "layout": "Standard iOS large title header (size 24 font). Search bar placeholder. Scrollable list of rows. Each row has an avatar (or initials if no avatar), sender name, subtext (last message), and timestamp on the right edge. Use divider token between rows. No left padding on dividers."
+    },
+    {
+      "name": "Chat",
+      "purpose": "The core AI interaction interface blending Apple Messages bubbles with Siri Intelligence edge glow.",
+      "states": {
+        "loading": "Skeleton of a previous message or centered spinner.",
+        "empty": "Empty state with Apple Intelligence Siri gradient background (hero image) behind greeting text.",
+        "error": "Error bubble inline in the chat."
+      },
+      "layout": "KeyboardAvoidingView with scrolling list of bubbles. Sent messages (user) are right-aligned, brandPrimary background, onBrandPrimary text. Received messages (AI) are left-aligned, surfaceSecondary background, onSurface text. Compose bar anchored at bottom: pill-shaped input field on a frosted glass container, circular send button on the right inside the input field. When AI is generating, show a Reanimated/Skia rainbow border glow (using siriGlowStops) either wrapping the screen edges or framing the compose area."
+    },
+    {
+      "name": "Model Picker",
+      "purpose": "A visually engaging selection screen for local vs cloud AI engines.",
+      "states": {
+        "loading": "Spinner.",
+        "empty": "N/A",
+        "error": "Could not fetch models."
+      },
+      "layout": "Grid or vertical list of model cards (Llama, Phi, Gemma). Card displays Model Name, Size, Parameters. The active/selected card should have a 2pt gradient border using the siriGlowStops. Fallback to initials avatar for models if PNGs are missing. Cards should have radius lg (20)."
+    },
+    {
+      "name": "Settings",
+      "purpose": "System configuration with an authentic iOS grouped-list design.",
+      "states": {
+        "loading": "Spinner.",
+        "empty": "N/A",
+        "error": "N/A"
+      },
+      "layout": "Grouped list style: Screen background is surfaceSecondary. Settings blocks are solid surface, radius md (14), separated by 0.5pt dividers. Sliders for temperature. Toggle switch for On-device vs Cloud engine."
+    }
+  ],
+  "images": {
+    "siri_background_hero": {
+      "url": "https://images.unsplash.com/photo-1614851099511-773084f6911d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODF8MHwxfHNlYXJjaHwxfHxhYnN0cmFjdCUyMEFwcGxlJTIwU2lyaSUyMGdyYWRpZW50JTIwYmx1ciUyMGJhY2tncm91bmR8ZW58MHx8fHwxNzk0NDI1Nzk3fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Abstract Apple Intelligence Siri gradient glow background for empty states"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Implement the 'siriGlowStops' token array as an animated Expo Linear Gradient or Skia shader on the active Model card and the Chat screen edge when the AI is 'typing/streaming'.",
+    "Since Unsplash lacks real model logos, use Initials in a tinted circle as a fallback for the Model Picker cards (e.g., 'LL' for Llama, 'PH' for Phi, 'GE' for Gemma), but keep code structured so real PNGs can easily be swapped in.",
+    "For the Compose Bar in Chat, replicate iMessage exactly: the text input should grow vertically up to a max height, placed over a frosted glass background. The Send button should be a filled circle inside the input field's right edge.",
+    "Chat bubbles MUST NOT use the 'tail' unless technically feasible, but use tight spacing for consecutive messages from the same sender and wider spacing between different senders. Use Apple's default corner radius (md/14 for inner, lg/20 for outer bubbles).",
+    "Font weights: Keep to 400 (normal) and 500 (medium). Do not use bold. Hierarchy should be conveyed via size and color (e.g., muted token for timestamps)."
+  ],
+  "haptics": {
+    "tab_press": "light",
+    "send_message": "medium",
+    "select_model": "selection",
+    "toggle_setting": "selection"
+  }
+}
