@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Image } from 'expo-image';
+import * as Clipboard from 'expo-clipboard';
 import { ChatMessage } from '@/src/local/types';
 import { useAuth } from '@/src/auth/auth-context';
 import { API_URL } from '@/src/config';
 import { makeStyles, useTheme } from '@/src/theme';
-import { Icon } from '@/src/components/ui';
+import { Icon, IconButton, Orb } from '@/src/components/ui';
+import { Markdown } from '@/src/components/markdown';
+import { tap } from '@/src/haptics';
 
 function GeneratedImage({ id }: { id: string }) {
   const { token, authFetch } = useAuth(); const [uri, setUri] = useState<string | null>(null); const [error, setError] = useState(false); const [attempt, setAttempt] = useState(0); const s = useStyles();
@@ -18,13 +21,24 @@ function GeneratedImage({ id }: { id: string }) {
   if (!uri) return <View testID={`loading-image-${id}`} style={s.imageFallback}><ActivityIndicator /></View>;
   return <Image testID={`generated-image-${id}`} source={Platform.OS === 'web' ? uri : { uri, headers: { Authorization: `Bearer ${token}` } }} style={s.generatedImage} contentFit="contain" cachePolicy="none" accessibilityLabel="AI generated image" onError={() => setError(true)} />;
 }
-export function MessageRow({ message, streaming }: { message: ChatMessage; streaming: boolean }) {
-  const s = useStyles(); const { colors } = useTheme(); const [sourceError, setSourceError] = useState(''); const user = message.role === 'user';
-  return <View testID={`message-${message.id}`} style={[s.row, user && s.userRow]}><View style={user ? s.userBubble : s.assistantBubble}>
-    {!message.content && !message.image_id && streaming ? <View testID={`thinking-${message.id}`} style={s.thinking}><ActivityIndicator size="small" color={colors.secondaryText} /><Text style={s.thinkingText}>Thinking…</Text></View> : null}
+
+const sizes = [15, 16, 18];
+export function MessageRow({ message, working, textSize, onRegenerate }: { message: ChatMessage; working: boolean; textSize: number; onRegenerate?: () => void }) {
+  const s = useStyles(); const { colors } = useTheme(); const [sourceError, setSourceError] = useState(''); const [copied, setCopied] = useState(false);
+  const user = message.role === 'user'; const fontSize = sizes[textSize] ?? 16;
+  const copy = () => { Clipboard.setStringAsync(message.content).then(() => { setCopied(true); tap(); setTimeout(() => setCopied(false), 1600); }).catch(() => {}); };
+  if (user) return <View testID={`message-${message.id}`} style={[s.row, s.userRow]}><View style={s.userBubble}><Text testID={`message-content-${message.id}`} selectable style={[s.userText, { fontSize, lineHeight: Math.round(fontSize * 1.5) }]}>{message.content}</Text></View></View>;
+  return <View testID={`message-${message.id}`} style={s.row}>
     {message.image_id && <GeneratedImage id={message.image_id} />}
-    {!!message.content && <Text testID={`message-content-${message.id}`} selectable style={user ? s.userText : s.assistantText}>{message.content}</Text>}
+    {!!message.content && <Markdown testID={`message-content-${message.id}`} text={message.content} fontSize={fontSize} />}
+    {/* The BLKgrid circle pulses for as long as the model is writing. */}
+    {working && <View testID={`thinking-${message.id}`} accessibilityLabel="The model is writing" style={[s.thinking, !!message.content && s.thinkingAfter]}><Orb size={message.content ? 16 : 22} pulse /></View>}
     {message.failed && <Text testID={`message-interrupted-${message.id}`} style={s.interrupted}>Reply interrupted</Text>}
-  </View>{!!message.citations?.length && <View><Text testID={`sources-label-${message.id}`} style={s.sourcesLabel}>SOURCES</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.sources}>{message.citations.map((url, n) => <Pressable testID={`source-${message.id}-${n}`} key={`${url}-${n}`} style={s.source} onPress={() => { if (/^https:\/\//i.test(url)) Linking.openURL(url).catch(() => setSourceError('Could not open this source.')); }}><Icon name="globe-outline" sf="globe" size={13} color={colors.secondaryText} /><Text style={s.sourceText}>{n + 1}. {url.replace(/^https?:\/\//, '').split('/')[0]}</Text></Pressable>)}</ScrollView>{!!sourceError && <Text testID={`source-error-${message.id}`} style={s.interrupted}>{sourceError}</Text>}</View>}</View>;
+    {!!message.citations?.length && <View><Text testID={`sources-label-${message.id}`} style={s.sourcesLabel}>Sources</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.sources}>{message.citations.map((url, n) => <Pressable testID={`source-${message.id}-${n}`} key={`${url}-${n}`} style={s.source} onPress={() => { if (/^https:\/\//i.test(url)) Linking.openURL(url).catch(() => setSourceError('Could not open this source.')); }}><Icon name="globe-outline" sf="globe" size={13} color={colors.secondaryText} /><Text style={s.sourceText}>{n + 1}. {url.replace(/^https?:\/\//, '').split('/')[0]}</Text></Pressable>)}</ScrollView>{!!sourceError && <Text testID={`source-error-${message.id}`} style={s.interrupted}>{sourceError}</Text>}</View>}
+    {!working && !!message.content && <View style={s.actions}>
+      <IconButton testID={`copy-message-${message.id}`} icon={copied ? 'checkmark' : 'copy-outline'} sf={copied ? 'checkmark' : 'doc.on.doc'} label={copied ? 'Copied' : 'Copy reply'} size={17} color={colors.secondaryText} onPress={copy} />
+      {onRegenerate && <IconButton testID="regenerate-message" icon="refresh-outline" sf="arrow.clockwise" label="Regenerate reply" size={17} color={colors.secondaryText} onPress={onRegenerate} />}
+    </View>}
+  </View>;
 }
-const useStyles = makeStyles(c => ({ row: { marginBottom: 28, paddingHorizontal: 22 }, userRow: { alignItems: 'flex-end' }, userBubble: { maxWidth: '90%', borderRadius: 23, borderBottomRightRadius: 7, backgroundColor: c.ink, paddingHorizontal: 17, paddingVertical: 13 }, assistantBubble: { paddingTop: 12 }, userText: { color: c.onInk, fontSize: 16, lineHeight: 24 }, assistantText: { color: c.onSurface, fontSize: 16, lineHeight: 26 }, assistantIdentity: { flexDirection: 'row', alignItems: 'center', gap: 8 }, assistantLabel: { color: c.secondaryText, fontSize: 12, fontWeight: '500' }, thinking: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 32 }, thinkingText: { fontSize: 14, color: c.secondaryText }, generatedImage: { width: '100%', aspectRatio: 1, borderRadius: 18, backgroundColor: c.surfaceSecondary, marginBottom: 10 }, imageFallback: { width: '100%', aspectRatio: 1, borderRadius: 18, backgroundColor: c.surfaceSecondary, alignItems: 'center', justifyContent: 'center' }, sourcesLabel: { color: c.muted, fontSize: 10, letterSpacing: 1.2, marginTop: 16, marginBottom: 8 }, sources: { gap: 8 }, source: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, backgroundColor: c.surfaceSecondary, paddingHorizontal: 12, borderRadius: 18 }, sourceText: { color: c.secondaryText, fontSize: 12 }, interrupted: { fontSize: 12, color: c.warning, marginTop: 8 } }));
+const useStyles = makeStyles(c => ({ row: { marginBottom: 26, paddingHorizontal: 20 }, userRow: { alignItems: 'flex-end' }, userBubble: { maxWidth: '86%', borderRadius: 24, backgroundColor: c.surfaceTertiary, paddingHorizontal: 18, paddingVertical: 12 }, userText: { color: c.onSurface, fontWeight: '400' }, thinking: { height: 32, justifyContent: 'center', alignItems: 'flex-start' }, thinkingAfter: { marginTop: 6 }, generatedImage: { width: '100%', aspectRatio: 1, borderRadius: 20, backgroundColor: c.surfaceSecondary, marginBottom: 12 }, imageFallback: { width: '100%', aspectRatio: 1, borderRadius: 20, backgroundColor: c.surfaceSecondary, alignItems: 'center', justifyContent: 'center' }, sourcesLabel: { color: c.secondaryText, fontSize: 12, marginTop: 16, marginBottom: 8 }, sources: { gap: 8 }, source: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, backgroundColor: c.surfaceSecondary, paddingHorizontal: 14, borderRadius: 22 }, sourceText: { color: c.secondaryText, fontSize: 12 }, interrupted: { fontSize: 12, color: c.warning, marginTop: 8 }, actions: { flexDirection: 'row', marginTop: 4, marginLeft: -12 } }));

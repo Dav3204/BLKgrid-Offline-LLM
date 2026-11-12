@@ -1,0 +1,42 @@
+{
+  "summary": "Iteration 5 (ChatGPT-style redesign) end-to-end verification. Backend: 19/19 pytest passing — guest auth, /auth/me, logout, models list locked without keys (public + authenticated), conversations CRUD BYOK gate (401/403 without key, 400 for on_device), stream validation on new SendBody fields regenerate (bool) and history_limit (ge=4, le=40: 3 and 41 -> 422; 4 and 40 accepted), content required, Bearer required, 404 for unknown conversation, PATCH /conversations/{id}/model requires auth and gates by ownership/key. No orphan user message can be stored because /stream calls read_key() BEFORE inserting the message (verified in server.py:358-378). Frontend (mobile 390x844): splash (~1.6s) -> intro (intro-skip or intro-continue) -> login (continue-as-guest-button) -> questionnaire (5 Qs, next disabled until choice, multi-select on first Q) -> result -> chat-screen ALL flow correctly. Recommendation logic verified: coding+recent+mid+balanced -> 'Qwen 2.5 Coder · 3B' (exact match to spec). download-step-1..4 all rendered, download-model-button + model-page-link + import-after-download present; import-after-download navigates to /library where import-model-button, find-my-model-button and recommended-card all appear. Chat as guest with no keys: chat-setup + chat-add-api-key + chat-get-offline-model render, chat-send-button aria-disabled=true, chat-model-picker-button opens chat-model-sheet showing every cloud model with lock icons (Add your OpenAI/Google/Anthropic/Perplexity key labels). Side menu: open-menu-button opens side-menu exposing menu-new-chat/menu-history/menu-library/menu-onboarding/menu-keys/menu-settings. Settings: all required testIDs present (appearance-segments-0..2, text-size, haptics-switch, suggestions-switch, creativity/speed/cpu/performance sliders, background-switch, reset-tuning, settings-cloud-keys-button, sign-out-button). Appearance Light persists through reload (aria-selected=true), intro+onboarding do NOT re-appear after reload (persistence confirmed). No console pageerrors; no leftover /(tabs) references in code; no deprecated expo-av/expo-barcode-scanner/expo-background-fetch packages.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "settings", "issues": ["background-switch has no aria-checked attribute in web — likely a React Native Switch wrapped as Pressable; functional toggling cannot be observed through accessibility-state in Playwright. Consider exposing accessibilityState.checked for better mobile a11y and future testability."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration5_send.py",
+    "/app/test_reports/pytest/iteration_5.xml"
+  ],
+  "action_items": [
+    "(Optional, not blocking) Expose accessibilityState.checked on background-switch and other Switch-like custom pressables so iOS VoiceOver and automated tests can observe state.",
+    "Honest-limit reminders carried forward from previous iterations and NOT regressions: (a) emergent object storage returns 401 so image models stay locked — NOT in scope; (b) llama.rn inference unavailable on web; (c) live cloud BYOK replies, markdown of real replies, copy/regenerate, pulsing orb during generation and keep-running-in-background behaviour require a real provider key / native build and remain UNVERIFIED (not failed).",
+    "Cannot assert full regenerate=true behaviour end-to-end because a conversation cannot be created without a provider key (BYOK). Validation path verified (accepts regenerate=true and parses correctly). regenerate=true-with-no-prior-user-message -> 400 is coded (server.py:368-373) but not exercised live."
+  ],
+  "critical_code_review_comments": [
+    "server.py:358 read_key() is awaited BEFORE any user-message insert on /stream — confirmed no orphan-user-message path.",
+    "server.py:120-123 SendBody now carries regenerate:bool and history_limit:int (ge=4,le=40) with Pydantic validation; validator safe_validation_error strips raw values from 422 responses, preventing secret echo.",
+    "server.py:364-366 single-busy-lease is applied via conditional update ($or busy_until not-exists or expired) — correct way to avoid double generation per conversation.",
+    "app/_layout.tsx:31 ready gate requires status != 'loading' && prefsReady && libraryReady before mounting Stack — avoids race with persisted prefs.",
+    "recommend.ts tier math is coherent: tiny shortcut when deviceTier=0+storageTier=0+speed; clamps to 1 on 'balanced'; coding branch overrides to Qwen Coder at tiers 1/2.",
+    "Onboarding uses router.replace('/chat/new') after setting onboarded=true — chat/[id] 'new' flows through useConversation to create the real conversation on first send, keeping empty-conv rows out of DB."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration5_send.py (new)",
+    "/app/test_reports/pytest/iteration_5.xml (new)"
+  ],
+  "success_rate": {"backend": "100% (19/19)", "frontend": "100% of in-scope UI contract (all testIDs render, flow + persistence + recommendation verified; live cloud replies not in scope)"},
+  "seed_data_creation": "pytest + UI created transient guest users (TEST_iter5_guest, TEST_iter5_logout_guest, and one anonymous UI Guest). Specific user_ids were not recorded — sessions auto-expire after 7 days via sessions.expires_at_ttl index. No provider keys or conversations were created by these guests (BYOK gate prevents it). No seeded data left behind beyond throwaway guest user rows.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "ChatGPT-style redesign is fully in place and passing. Backend iteration_5 pytest is a reliable regression suite (19 tests, no external API calls, uses the preview URL). Do NOT re-test deprecated tab testIDs. Known UNVERIFIED (not failures): object-storage 401 (image models locked), llama.rn on web (local inference unavailable), real BYOK cloud generation (needs a real provider key — do not substitute EMERGENT_LLM_KEY). The background-switch aria-state gap is minor and tracked under design_issues.",
+  "rca_of_issue": "N/A — no defects. All asserted behaviours from the review_request passed. Only minor a11y observation: background-switch does not expose aria-checked in web preview, impacting assistive-tech and future UI-test observability, but the toggle itself and the underlying pref are implemented and persist across reload."
+}

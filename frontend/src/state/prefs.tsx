@@ -1,5 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { AppearanceMode, setAppearance } from "@/src/theme";
+import { setHapticsEnabled } from "@/src/haptics";
 
 export type Engine = "cloud" | "on_device";
 
@@ -8,13 +10,36 @@ export type Prefs = {
   modelId: string;
   temperature: number;
   systemPrompt: string;
+  appearance: AppearanceMode;
+  textSize: 0 | 1 | 2;
+  haptics: boolean;
+  suggestions: boolean;
+  // 0–100 sliders. See src/local/tuning.ts for what each one controls.
+  cpuPower: number;
+  performance: number;
+  speed: number;
+  backgroundRun: boolean;
+  introSeen: boolean;
+  onboarded: boolean;
+  recommendedId: string | null;
 };
 
-const DEFAULT_PREFS: Prefs = {
+export const DEFAULT_PREFS: Prefs = {
   engine: "cloud",
   modelId: "gpt-5.4-mini",
   temperature: 0.7,
   systemPrompt: "",
+  appearance: "dark",
+  textSize: 1,
+  haptics: true,
+  suggestions: true,
+  cpuPower: 50,
+  performance: 50,
+  speed: 50,
+  backgroundRun: false,
+  introSeen: false,
+  onboarded: false,
+  recommendedId: null,
 };
 
 const KEY = "prefs_v1";
@@ -36,6 +61,8 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
           stored.modelId = aliases[stored.modelId] || stored.modelId;
           if (stored.modelId.startsWith('custom-')) stored.modelId = DEFAULT_PREFS.modelId;
           stored.engine = stored.modelId.startsWith('local-model-') ? 'on_device' : 'cloud';
+          setAppearance(stored.appearance);
+          setHapticsEnabled(stored.haptics);
           setPrefsState(stored);
         }
       } catch {}
@@ -44,6 +71,8 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setPrefs = useCallback((next: Partial<Prefs>) => {
+    if (next.appearance) setAppearance(next.appearance);
+    if (next.haptics !== undefined) setHapticsEnabled(next.haptics);
     setPrefsState((prev) => {
       const merged = { ...prev, ...next };
       AsyncStorage.setItem(KEY, JSON.stringify(merged)).catch(() => {});

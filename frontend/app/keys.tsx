@@ -14,7 +14,7 @@ export default function CloudKeysScreen() {
   const { localOnly, user, authFetch, signOut } = useAuth(); const { data, isLoading, error: loadError, refetch } = useProviderKeys();
   const [provider, setProvider] = useState<Provider | null>(null); const [key, setKey] = useState(''); const [busy, setBusy] = useState(false); const [confirmRemove, setConfirmRemove] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState('');
   const active = data?.find(p => p.provider === provider);
-  const goBack = () => router.canGoBack() ? router.back() : router.replace('/(tabs)/settings');
+  const goBack = () => router.canGoBack() ? router.back() : router.replace('/chat/new');
   const close = () => { if (busy) return; setProvider(null); setKey(''); setError(''); setConfirmRemove(false); };
   const refresh = async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['models'] }), qc.invalidateQueries({ queryKey: ['provider-keys'] })]); };
   const submit = async (remove = false) => {

@@ -1,23 +1,61 @@
-import React, { useEffect, useState } from 'react';
-import { AccessibilityInfo, Text, useWindowDimensions } from 'react-native';
-import { makeStyles } from '@/src/theme';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AccessibilityInfo, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
+import { makeStyles, useTheme } from '@/src/theme';
 
 const phrases = ['your thinking.', 'your questions.', 'your next idea.', 'a fresh start.'];
+const COLS = 3, ROWS = 4;
+
+// One square of a dissolving letter: flashes in, drifts and fades.
+function Pixel({ index, size, color }: { index: number; size: number; color: string }) {
+  const seed = useMemo(() => ({ delay: Math.random() * 170, life: 170 + Math.random() * 230, dx: (Math.random() - 0.3) * size * 3, dy: -Math.random() * size * 3, peak: 0.45 + Math.random() * 0.55 }), [size]);
+  const t = useSharedValue(0); const o = useSharedValue(0);
+  useEffect(() => {
+    o.value = withDelay(seed.delay, withSequence(withTiming(seed.peak, { duration: 40 }), withTiming(0, { duration: seed.life })));
+    t.value = withDelay(seed.delay, withTiming(1, { duration: seed.life + 40 }));
+  }, [o, t, seed]);
+  const style = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateX: t.value * seed.dx }, { translateY: t.value * seed.dy }] }));
+  return <Animated.View style={[{ position: 'absolute', width: size, height: size, backgroundColor: color, left: `${((index % COLS) + 0.25) * (100 / COLS)}%`, top: `${28 + Math.floor(index / COLS) * (56 / ROWS)}%` }, style]} />;
+}
+
+function Char({ ch, gone, textStyle, fontSize, color }: { ch: string; gone: boolean; textStyle: object; fontSize: number; color: string }) {
+  const o = useSharedValue(0);
+  useEffect(() => { o.value = withTiming(gone ? 0 : 1, { duration: gone ? 110 : 90 }); }, [gone, o]);
+  const style = useAnimatedStyle(() => ({ opacity: o.value }));
+  return <View>
+    <Animated.Text style={[textStyle, style]}>{ch === ' ' ? '\u00A0' : ch}</Animated.Text>
+    {gone && ch !== ' ' && <View style={StyleSheet.absoluteFill} pointerEvents="none">{Array.from({ length: COLS * ROWS }, (_, i) => <Pixel key={i} index={i} size={Math.max(2, Math.round(fontSize * 0.085))} color={color} />)}</View>}
+  </View>;
+}
+
+// Types each phrase, then deletes it letter by letter as a pixel dissolve.
 export function TypingHeadline() {
-  const s = useStyles(); const { width } = useWindowDimensions(); const [reduceMotion, setReduceMotion] = useState(true);
-  const [index, setIndex] = useState(0); const [count, setCount] = useState(phrases[0].length); const [deleting, setDeleting] = useState(false);
+  const s = useStyles(); const { colors } = useTheme(); const { width } = useWindowDimensions(); const [reduceMotion, setReduceMotion] = useState(true);
+  const [state, setState] = useState({ index: 0, typed: phrases[0].length, keep: phrases[0].length, deleting: false });
   useEffect(() => { let active = true; AccessibilityInfo.isReduceMotionEnabled().then(value => { if (active) setReduceMotion(value); }); const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion); return () => { active = false; listener.remove(); }; }, []);
   useEffect(() => {
     if (reduceMotion) return;
-    const length = phrases[index].length;
-    const delay = !deleting && count === length ? 1900 : deleting ? 45 : count === 0 ? 250 : 85;
+    const { index, typed, keep, deleting } = state; const length = phrases[index].length;
+    const delay = !deleting && typed === length ? 2000 : deleting ? (keep === 0 ? 520 : 55) : typed === 0 ? 200 : 80;
     const timer = setTimeout(() => {
-      if (!deleting && count === length) setDeleting(true);
-      else if (deleting && count === 0) { setDeleting(false); setIndex(i => (i + 1) % phrases.length); }
-      else setCount(n => n + (deleting ? -1 : 1));
+      if (!deleting && typed === length) setState({ ...state, deleting: true, keep: keep - 1 });
+      else if (deleting && keep === 0) setState({ index: (index + 1) % phrases.length, typed: 0, keep: 0, deleting: false });
+      else if (deleting) setState({ ...state, keep: keep - 1 });
+      else setState({ ...state, typed: typed + 1, keep: typed + 1 });
     }, delay);
     return () => clearTimeout(timer);
-  }, [index, count, deleting, reduceMotion]);
-  return <Text testID="login-title" style={[s.title, { fontSize: width < 360 ? 35 : 40, lineHeight: width < 360 ? 43 : 48 }]} accessibilityLabel="A space for your thinking, your questions, your next idea, a fresh start.">A space for{ '\n' }<Text testID="login-rotating-text" style={s.phrase}>{reduceMotion ? phrases[0] : phrases[index].slice(0, count)}<Text style={s.cursor} accessibilityElementsHidden importantForAccessibility="no">|</Text></Text></Text>;
+  }, [state, reduceMotion]);
+  const fontSize = width < 360 ? 31 : 40; const lineHeight = Math.round(fontSize * 1.2);
+  const size = { fontSize, lineHeight };
+  const phrase = reduceMotion ? phrases[0] : phrases[state.index];
+  const typed = reduceMotion ? phrase.length : state.typed; const keep = reduceMotion ? phrase.length : state.keep;
+  const cursor = <Text key="cursor" style={[s.cursor, size]}>|</Text>;
+  return <View testID="login-title" accessible accessibilityRole="header" accessibilityLabel="A space for your thinking, your questions, your next idea, a fresh start." style={{ minHeight: lineHeight * 3 }}>
+    <Text style={[s.title, size]}>A space for</Text>
+    <View testID="login-rotating-text" style={s.line}>
+      {phrase.slice(0, typed).split('').flatMap((ch, i) => [i === keep ? cursor : null, <Char key={`${state.index}-${i}`} ch={ch} gone={i >= keep} textStyle={[s.title, size]} fontSize={fontSize} color={colors.onSurface} />])}
+      {keep >= typed && cursor}
+    </View>
+  </View>;
 }
-const useStyles = makeStyles(c => ({ title: { color: c.onSurface, fontWeight: '800', letterSpacing: -1.6, minHeight: 102 }, phrase: { color: c.onSurface }, cursor: { color: c.secondaryText, fontWeight: '400' } }));
+const useStyles = makeStyles(c => ({ title: { color: c.onSurface, fontWeight: '800', letterSpacing: -1.4 }, line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }, cursor: { color: c.secondaryText, fontWeight: '400', marginLeft: 1 } }));

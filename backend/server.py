@@ -117,6 +117,9 @@ class SendBody(BaseModel):
     engine: Optional[Literal["cloud", "on_device"]] = None
     temperature: float = Field(default=0.7, ge=0, le=2)
     system_prompt: Optional[str] = Field(default=None, max_length=4000)
+    # Answer the latest user message again instead of adding a new one.
+    regenerate: bool = False
+    history_limit: int = Field(default=20, ge=4, le=40)
 
     @field_validator("content")
     @classmethod
@@ -306,7 +309,7 @@ async def generate(conv_id, user_id, cfg, body, api_key):
     full, image_id, citations = "", None, []
     yield sse("meta", {"engine": "cloud", "model_id": cfg["id"], "name": cfg["name"]})
     try:
-        history = await db.messages.find({"conversation_id": conv_id}, {"_id": 0}).sort("created_at", -1).to_list(20)
+        history = await db.messages.find({"conversation_id": conv_id}, {"_id": 0}).sort("created_at", -1).to_list(body.history_limit)
         history.reverse()
         system = body.system_prompt or "You are a helpful AI assistant. Be clear, thoughtful and factual. You are running in the cloud, not on the user's device."
         if cfg["kind"] == "image":
@@ -362,8 +365,17 @@ async def stream(conv_id: str, body: SendBody, authorization: Optional[str] = He
     if not lease.modified_count:
         raise HTTPException(409, "This conversation is already generating a reply.")
     try:
-        msg = Message(id=str(uuid.uuid4()), conversation_id=conv_id, role="user", content=body.content, created_at=now())
-        await db.messages.insert_one(msg.model_dump())
+        if body.regenerate:
+            recent = await db.messages.find({"conversation_id": conv_id}, {"_id": 0}).sort("created_at", -1).to_list(2)
+            if recent and recent[0]["role"] == "assistant":
+                await db.messages.delete_one({"id": recent.pop(0)["id"]})
+            if not recent or recent[0]["role"] != "user":
+                raise HTTPException(400, "There is no message to answer again.")
+            # The stored message is the source of truth, not the client's copy.
+            body.content = recent[0]["content"]
+        else:
+            msg = Message(id=str(uuid.uuid4()), conversation_id=conv_id, role="user", content=body.content, created_at=now())
+            await db.messages.insert_one(msg.model_dump())
         update = {"updated_at": now(), "last_preview": body.content[:120]}
         if conv["title"] == "New Chat":
             update["title"] = body.content[:48]

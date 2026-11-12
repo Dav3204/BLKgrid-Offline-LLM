@@ -62,3 +62,28 @@
 
 ## Privacy boundaries
 Local files/history live in the app sandbox, not app-level end-to-end encrypted. Cloud prompts use the selected provider and account storage. Account keys encrypted at rest but decrypted server-side when used. Guest history cannot be recovered after sign-out. Compatibility varies by GGUF model and device RAM.
+
+## June 2026 — ChatGPT-style redesign (supersedes the tab layout above)
+User asked: "Make it like ChatGPT's app and refine everything" plus: orb typing indicator, pixel-dissolve login text, more open/modern look keeping liquid glass, splash (circle + name, 1–2 s), first-open intro, post-login multiple-choice model finder with download steps + link, island-sized glass model dropdown in chat, bottom tabs replaced by a three-line side menu with History, suggestion cards, formatted answers, copy/regenerate, pill composer, dark-gray + off-white palette, simpler ChatGPT-like settings with creativity / CPU power / performance / speed sliders and a background toggle.
+
+### Navigation now
+- No tabs. `app/index.tsx` -> intro (once) -> login -> `/onboarding` (once) -> `/chat/new`.
+- `app/chat/[id].tsx` is the home screen. `id=new` is an unsaved chat; the conversation (cloud or local) is created on first send inside `useConversation`. Chats are switched with `router.replace` + `n` param (remount key).
+- Header: three-line GlassButton (`open-menu-button`) -> `SideMenu` (New chat, History with search/delete, Offline models, Find my model, API keys, Settings, recents, account). Centre `ModelPill` (`chat-model-picker-button`) -> glass bubble dropdown listing cloud + on-device models (locked without key). Choosing a model of the other engine inside an existing chat starts a new chat.
+- Stack routes: `/settings`, `/library` (offline models, was Models tab), `/keys`, `/onboarding`.
+
+### New/changed files
+- src/theme.ts (dark gray/off-white palette, `setAppearance`, default Dark; System/Light selectable), src/state/prefs.tsx (appearance, textSize, haptics, suggestions, cpuPower, performance, speed, backgroundRun, introSeen, onboarded, recommendedId), src/haptics.ts
+- src/local/tuning.ts: sliders -> llama.rn n_threads / n_gpu_layers / n_batch / n_ctx / n_predict / history; cloud `history_limit`.
+- src/recommend.ts: questionnaire + 7 verified Hugging Face GGUF links (sizes checked by HEAD request).
+- src/components: splash, typing-headline (pixel dissolve), markdown (own renderer), side-menu, model-pill, ui (Orb, GlassButton, ScreenHeader).
+- src/chat: use-conversation (new-chat creation, regenerate, optimistic send, background stop), use-chats, message (markdown, orb, copy/regenerate).
+- Backend `SendBody`: `regenerate` (replaces last assistant reply, reuses stored user message) and `history_limit` (4–40).
+- Added expo-clipboard.
+
+### Honest limits
+- CPU power / performance / background toggle only affect on-device models in a native build; unverifiable in web preview / Expo Go.
+- Model download is a browser link + manual import (no in-app downloader).
+- Image storage 401 still open; image models stay locked.
+
+- Side menu is now an edge-attached drawer (no floating island); History button removed, full chat history is inline in the menu scroll (search appears with 6+ chats).
