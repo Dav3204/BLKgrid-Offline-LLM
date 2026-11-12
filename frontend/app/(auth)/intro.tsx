@@ -17,7 +17,7 @@ const pages: { title: string; body: string; icon?: IconProps['name']; sf?: strin
 export default function Intro() {
   const s = useStyles(); const insets = useSafeAreaInsets(); const router = useRouter(); const { width } = useWindowDimensions(); const { setPrefs } = usePrefs();
   const [page, setPage] = useState(0); const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const finish = () => { setPrefs({ introSeen: true }); router.replace('/(auth)/login'); };
+  const finish = () => { setPrefs({ introSeen: true }); router.replace('/'); };
   const next = () => { tap(); if (page === pages.length - 1) finish(); else scroll.current?.scrollTo({ x: (page + 1) * width, animated: true }); };
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => setPage(Math.max(0, Math.min(pages.length - 1, Math.round(e.nativeEvent.contentOffset.x / width))));
   return <View testID="intro-screen" style={[s.root, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 20 }]}>

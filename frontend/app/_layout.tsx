@@ -15,6 +15,7 @@ import { AuthProvider, useAuth } from "@/src/auth/auth-context";
 import { PrefsProvider, usePrefs } from "@/src/state/prefs";
 import { useTheme } from "@/src/theme";
 import { LibraryProvider, useLibrary } from "@/src/local/library";
+import { DownloadsProvider } from "@/src/local/downloads";
 
 const SPLASH_MS = 1600;
 
@@ -33,6 +34,7 @@ function RootNavigator() {
     <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     {ready && <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface } }}>
       <Stack.Screen name="index" />
+      <Stack.Screen name="terms" options={{ animation: 'fade' }} />
       <Stack.Protected guard={status === 'unauthenticated'}><Stack.Screen name="(auth)" /></Stack.Protected>
       <Stack.Protected guard={status === 'authenticated'}>
         <Stack.Screen name="chat/[id]" options={{ animation: 'fade' }} />
@@ -57,7 +59,9 @@ export default function RootLayout() {
                 <AuthProvider>
                   <PrefsProvider>
                     <LibraryProvider>
-                      <RootNavigator />
+                      <DownloadsProvider>
+                        <RootNavigator />
+                      </DownloadsProvider>
                     </LibraryProvider>
                   </PrefsProvider>
                 </AuthProvider>

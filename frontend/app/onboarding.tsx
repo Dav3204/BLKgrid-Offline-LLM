@@ -6,13 +6,14 @@ import { makeStyles, useTheme } from '@/src/theme';
 import { usePrefs } from '@/src/state/prefs';
 import { Answers, questions, recommend } from '@/src/recommend';
 import { Glass, GlassButton, Icon, Notice } from '@/src/components/ui';
+import { ModelDownload } from '@/src/components/model-download';
+import { useLibrary } from '@/src/local/library';
 import { tap } from '@/src/haptics';
 
-const steps = (size: string, fileName: string) => [
-  { title: 'Download the model', body: `Tap “Download model” below. Your browser opens and asks to download a ${size} file. Tap Download and stay on Wi‑Fi until it finishes.` },
-  { title: 'Let it finish', body: `The file saves to your Files app, in Downloads, as ${fileName}. Large files can take a few minutes.` },
-  { title: 'Import it into BLKgrid', body: 'Come back here and tap “Import from Files”. Choose the file you just downloaded.' },
-  { title: 'Start chatting', body: 'Pick the model from the pill at the top of a chat. It works with no internet, even in airplane mode.' },
+const steps = (size: string) => [
+  { title: 'Tap Download', body: `The ${size} model downloads straight into BLKgrid. Use Wi‑Fi if you can.` },
+  { title: 'Wait for the bar to fill', body: 'Keep BLKgrid open while it downloads. Larger models can take several minutes.' },
+  { title: 'Start chatting', body: 'The model is selected for you automatically. It works with no internet, even in airplane mode.' },
 ];
 
 // First-run questionnaire that suggests an offline model and how to get it.
@@ -20,7 +21,8 @@ export default function Onboarding() {
   const s = useStyles(); const { colors } = useTheme(); const insets = useSafeAreaInsets(); const router = useRouter(); const { setPrefs } = usePrefs();
   const [step, setStep] = useState(0); const [answers, setAnswers] = useState<Answers>({}); const [linkError, setLinkError] = useState('');
   const done = step >= questions.length; const question = questions[Math.min(step, questions.length - 1)]; const chosen = answers[question.id] || [];
-  const result = done ? recommend(answers) : null;
+  const result = done ? recommend(answers) : null; const library = useLibrary();
+  const installed = !!result && library.models.some(m => m.fileName === result.model.fileName);
   const leave = (recommendedId?: string) => { setPrefs({ onboarded: true, ...(recommendedId && { recommendedId }) }); if (router.canGoBack()) router.back(); else router.replace('/chat/new'); };
   const toLibrary = () => { setPrefs({ onboarded: true, recommendedId: result!.model.id }); router.replace('/library'); };
   const toggle = (id: string) => { tap(); setAnswers(a => ({ ...a, [question.id]: question.multi ? (chosen.includes(id) ? chosen.filter(x => x !== id) : [...chosen, id]) : [id] })); };
@@ -51,14 +53,15 @@ export default function Onboarding() {
           <Text style={s.requirement}>Works best on {result!.model.ram}.</Text>
         </Glass>
         <Text style={s.section}>How to get it</Text>
-        {steps(result!.model.size, result!.model.fileName).map((item, i) => <View key={item.title} testID={`download-step-${i + 1}`} style={s.step}><View style={s.stepNumber}><Text style={s.stepNumberText}>{i + 1}</Text></View><View style={s.flex}><Text style={s.stepTitle}>{item.title}</Text><Text style={s.stepBody}>{item.body}</Text></View></View>)}
+        {steps(result!.model.size).map((item, i) => <View key={item.title} testID={`download-step-${i + 1}`} style={s.step}><View style={s.stepNumber}><Text style={s.stepNumberText}>{i + 1}</Text></View><View style={s.flex}><Text style={s.stepTitle}>{item.title}</Text><Text style={s.stepBody}>{item.body}</Text></View></View>)}
         <Pressable testID="model-page-link" accessibilityRole="link" style={s.link} onPress={() => openLink(result!.model.page)}><Text style={s.linkText}>View the model page on Hugging Face</Text><Icon name="open-outline" sf="arrow.up.right" size={14} color={colors.secondaryText} /></Pressable>
         {!!result!.cloud && <Notice testID="cloud-suggestion" text={result!.cloud} />}
         {!!linkError && <Notice testID="link-error" text={linkError} error />}
       </ScrollView>
       <View style={[s.footer, { paddingBottom: insets.bottom + 16 }]}>
-        <Pressable testID="download-model-button" accessibilityRole="link" style={({ pressed }) => [s.primary, pressed && s.pressed]} onPress={() => { tap(); openLink(result!.model.url); }}><Icon name="download-outline" sf="arrow.down.circle" size={19} color={colors.onInk} /><Text style={s.primaryText}>Download model · {result!.model.size}</Text></Pressable>
-        <Pressable testID="import-after-download" accessibilityRole="button" style={({ pressed }) => [s.secondary, pressed && s.pressed]} onPress={toLibrary}><Text style={s.secondaryText}>Import from Files</Text></Pressable>
+        <ModelDownload item={result!.model} primary />
+        {installed ? <Pressable testID="onboarding-start-chatting" accessibilityRole="button" style={({ pressed }) => [s.primary, pressed && s.pressed]} onPress={() => leave(result!.model.id)}><Text style={s.primaryText}>Start chatting</Text></Pressable>
+          : <Pressable testID="import-after-download" accessibilityRole="button" style={({ pressed }) => [s.secondary, pressed && s.pressed]} onPress={toLibrary}><Text style={s.secondaryText}>I already have a model file</Text></Pressable>}
       </View>
     </>}
   </View>;

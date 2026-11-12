@@ -20,6 +20,9 @@ export type Prefs = {
   speed: number;
   backgroundRun: boolean;
   introSeen: boolean;
+  // Version of the Terms of Service the user agreed to, and when.
+  termsAccepted: string | null;
+  termsAcceptedAt: string | null;
   onboarded: boolean;
   recommendedId: string | null;
 };
@@ -38,6 +41,8 @@ export const DEFAULT_PREFS: Prefs = {
   speed: 50,
   backgroundRun: false,
   introSeen: false,
+  termsAccepted: null,
+  termsAcceptedAt: null,
   onboarded: false,
   recommendedId: null,
 };

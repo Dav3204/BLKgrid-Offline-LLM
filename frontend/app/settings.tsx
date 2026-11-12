@@ -71,6 +71,7 @@ export default function SettingsScreen() {
         {!localOnly && <Pressable testID="switch-offline-mode" accessibilityRole="button" style={s.row} onPress={() => switchOffline().catch(() => setError('Could not switch modes.'))}><Text style={s.rowLabel}>Use on-device only</Text></Pressable>}
         <Pressable testID="sign-out-button" accessibilityRole="button" style={[s.row, !localOnly && s.divider]} onPress={() => setSheet('signout')}><Text style={[s.rowLabel, !localOnly && { color: colors.error }]}>{localOnly ? 'Sign in for cloud features' : 'Sign out'}</Text></Pressable>
       </View>
+      <View style={[s.group, s.account]}>{link('settings-terms', 'Terms of Service', '', () => router.push('/terms'), true)}</View>
       {!!error && <Notice testID="settings-error" text={error} error />}
       <Text testID="app-version" style={s.version}>BLKgrid 1.0</Text>
     </ScrollView>
