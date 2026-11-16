@@ -2,13 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { makeStyles, useTheme } from '@/src/theme';
+import { Orb } from './ui';
 
 const phrases = ['your thinking.', 'your questions.', 'your next idea.', 'a fresh start.'];
-const COLS = 3, ROWS = 4;
+const COLS = 4, ROWS = 5;
 
 // One square of a dissolving letter: flashes in, drifts and fades.
 function Pixel({ index, size, color }: { index: number; size: number; color: string }) {
-  const seed = useMemo(() => ({ delay: Math.random() * 170, life: 170 + Math.random() * 230, dx: (Math.random() - 0.3) * size * 3, dy: -Math.random() * size * 3, peak: 0.45 + Math.random() * 0.55 }), [size]);
+  const seed = useMemo(() => ({ delay: Math.random() * 170, life: 170 + Math.random() * 230, dx: 0, dy: -Math.random() * size, peak: 0.45 + Math.random() * 0.55 }), [size]);
   const t = useSharedValue(0); const o = useSharedValue(0);
   useEffect(() => {
     o.value = withDelay(seed.delay, withSequence(withTiming(seed.peak, { duration: 40 }), withTiming(0, { duration: seed.life })));
@@ -24,7 +25,7 @@ function Char({ ch, gone, textStyle, fontSize, color }: { ch: string; gone: bool
   const style = useAnimatedStyle(() => ({ opacity: o.value }));
   return <View>
     <Animated.Text style={[textStyle, style]}>{ch === ' ' ? '\u00A0' : ch}</Animated.Text>
-    {gone && ch !== ' ' && <View style={StyleSheet.absoluteFill} pointerEvents="none">{Array.from({ length: COLS * ROWS }, (_, i) => <Pixel key={i} index={i} size={Math.max(2, Math.round(fontSize * 0.085))} color={color} />)}</View>}
+    {gone && ch !== ' ' && <View style={StyleSheet.absoluteFill} pointerEvents="none">{Array.from({ length: COLS * ROWS }, (_, i) => <Pixel key={i} index={i} size={Math.max(2, Math.round(fontSize * 0.075))} color={color} />)}</View>}
   </View>;
 }
 
@@ -49,7 +50,8 @@ export function TypingHeadline() {
   const size = { fontSize, lineHeight };
   const phrase = reduceMotion ? phrases[0] : phrases[state.index];
   const typed = reduceMotion ? phrase.length : state.typed; const keep = reduceMotion ? phrase.length : state.keep;
-  const cursor = <Text key="cursor" style={[s.cursor, size]}>|</Text>;
+  // The cursor is the BLKgrid circle; it sweeps back over the words as they dissolve.
+  const cursor = <View key="cursor" testID="login-cursor" style={[s.cursor, { height: lineHeight }]}><Orb size={Math.round(fontSize * 0.42)} pulse={!state.deleting} /></View>;
   return <View testID="login-title" accessible accessibilityRole="header" accessibilityLabel="A space for your thinking, your questions, your next idea, a fresh start." style={{ minHeight: lineHeight * 3 }}>
     <Text style={[s.title, size]}>A space for</Text>
     <View testID="login-rotating-text" style={s.line}>
@@ -58,4 +60,4 @@ export function TypingHeadline() {
     </View>
   </View>;
 }
-const useStyles = makeStyles(c => ({ title: { color: c.onSurface, fontWeight: '800', letterSpacing: -1.4 }, line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }, cursor: { color: c.secondaryText, fontWeight: '400', marginLeft: 1 } }));
+const useStyles = makeStyles(c => ({ title: { color: c.onSurface, fontWeight: '800', letterSpacing: -1.4 }, line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }, cursor: { justifyContent: 'center', marginLeft: 6 } }));

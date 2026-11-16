@@ -21,6 +21,7 @@ import { DownloadsProvider } from "@/src/local/downloads";
 
 import { Sheet } from "@/src/components/sheet";
 import { registerIfAllowed } from "@/src/push";
+import { usePlan } from "@/src/plan";
 import { initializeRevenueCat, SubscriptionProvider } from "@/src/subscription";
 
 const SPLASH_MS = 1600;
@@ -74,6 +75,14 @@ function PushSetup() {
   </Sheet>;
 }
 
+// Claims an invite that was opened from a link before the person had signed in.
+function InviteClaimer() {
+  const { status, localOnly } = useAuth(); const { prefs, setPrefs } = usePrefs(); const { redeem } = usePlan();
+  const code = status === 'authenticated' && !localOnly ? prefs.pendingInvite : null;
+  useEffect(() => { if (!code) return; setPrefs({ pendingInvite: null }); redeem(code).catch(() => {}); }, [code, redeem, setPrefs]);
+  return null;
+}
+
 // Do not mount any route/query before persisted privacy preferences are known.
 function RootNavigator() {
   const { status } = useAuth();
@@ -91,6 +100,7 @@ function RootNavigator() {
       <Stack.Screen name="index" />
       <Stack.Screen name="terms" options={{ animation: 'fade' }} />
       <Stack.Screen name="legal/[doc]" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="invite/[token]" />
       <Stack.Protected guard={status === 'unauthenticated'}><Stack.Screen name="(auth)" /></Stack.Protected>
       <Stack.Protected guard={status === 'authenticated'}>
         <Stack.Screen name="chat/[id]" options={{ animation: 'fade' }} />
@@ -100,10 +110,12 @@ function RootNavigator() {
         <Stack.Screen name="keys" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="import" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="data" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="invite/index" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="paywall" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       </Stack.Protected>
     </Stack>}
     {ready && <PushSetup />}
+    {ready && <InviteClaimer />}
     {splash && <Splash leaving={ready && !held} onGone={hide} />}
   </View>;
 }

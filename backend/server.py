@@ -1,4 +1,5 @@
 import asyncio
+import secrets
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
 import hashlib
@@ -389,8 +390,15 @@ async def plan(authorization: Optional[str] = Header(None)):
     return {"access_code": bool(user.get("access_code")), "free_limit": FREE_DAILY_MESSAGES, "used": used, "remaining": max(0, FREE_DAILY_MESSAGES - used), "resets_at": midnight.isoformat()}
 
 
-# Only a slow hash of the access code is kept; the code itself is stored nowhere.
-ACCESS_CODE_HASH = "37c078b7038a0597d63776bc1fcc677a4c5732b4b394856c3141bf4a0e7b2c1d"
+# Four access codes take turns, one per week (Monday 00:00 UTC), then repeat.
+# Only slow hashes are kept here; the codes themselves are stored nowhere.
+ACCESS_CODE_HASHES = ['37c078b7038a0597d63776bc1fcc677a4c5732b4b394856c3141bf4a0e7b2c1d', '3a732fd08a69257b2e3739d0259101aa4d0214c1a53e9745980ed5c1ba1b3390', '98b96093c2e9b265026eeed81f60d39da4c79b4cff49dcdb13510de1e1680b61', '82dcf486c954bb7d27add3aea99869d44d8cdaf35fa2620d6c6814b0f65d3fcb']
+ACCESS_CODE_START = datetime(2026, 11, 16, tzinfo=timezone.utc)
+INVITE_USES = 5
+
+
+def weekly_hash():
+    return ACCESS_CODE_HASHES[((now() - ACCESS_CODE_START).days // 7) % len(ACCESS_CODE_HASHES)]
 
 
 class CodeBody(BaseModel):
@@ -399,16 +407,38 @@ class CodeBody(BaseModel):
 
 @api.post("/plan/redeem")
 async def redeem(body: CodeBody, authorization: Optional[str] = Header(None)):
+    """Accepts this week's access code or a friend's invite code."""
     user = await get_current_user(authorization)
     hour = datetime.now(timezone.utc).strftime("%Y-%m-%d-%H")
     attempt = await db.code_attempts.find_one_and_update({"user_id": user["user_id"], "period": hour}, {"$inc": {"count": 1}, "$setOnInsert": {"expires_at": now() + timedelta(hours=2)}}, upsert=True, return_document=True)
     if attempt["count"] > 5:
         raise HTTPException(429, "Too many attempts. Try again in an hour.")
-    digest = await asyncio.to_thread(hashlib.scrypt, body.code.strip().upper().encode(), salt=b"blkgrid/access-code/v1", n=2**14, r=8, p=1, dklen=32)
-    if not hmac.compare_digest(digest.hex(), ACCESS_CODE_HASH):
-        raise HTTPException(400, "That code isn't valid.")
+    code = body.code.strip().upper()
+    if code.startswith("INV-"):
+        if user.get("access_code"):
+            return {"access_code": True}
+        invite = await db.invites.find_one_and_update({"token": code, "creator": {"$ne": user["user_id"]}, "uses": {"$lt": INVITE_USES}}, {"$inc": {"uses": 1}, "$push": {"used_by": user["user_id"]}})
+        if not invite:
+            raise HTTPException(400, "This invite isn't valid or has already been used up.")
+    else:
+        digest = await asyncio.to_thread(hashlib.scrypt, code.encode(), salt=b"blkgrid/access-code/v1", n=2**14, r=8, p=1, dklen=32)
+        if not hmac.compare_digest(digest.hex(), weekly_hash()):
+            raise HTTPException(400, "That code isn't valid this week.")
     await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"access_code": True, "access_code_at": now()}})
     return {"access_code": True}
+
+
+@api.post("/invite")
+async def create_invite(authorization: Optional[str] = Header(None)):
+    """One reusable invite per account; each lets a few friends unlock Premium."""
+    user = await get_current_user(authorization)
+    if user.get("auth_provider") == "guest":
+        raise HTTPException(403, "Sign in with Apple or Google to invite friends.")
+    invite = await db.invites.find_one({"creator": user["user_id"]}, {"_id": 0})
+    if not invite:
+        invite = {"token": "INV-" + secrets.token_hex(5).upper(), "creator": user["user_id"], "uses": 0, "used_by": [], "created_at": now()}
+        await db.invites.insert_one({**invite})
+    return {"code": invite["token"], "uses": invite["uses"], "limit": INVITE_USES}
 
 
 @api.get("/export")

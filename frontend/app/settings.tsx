@@ -99,6 +99,7 @@ export default function SettingsScreen() {
         {link('settings-cloud-keys-button', 'Cloud API keys', '', () => router.push('/keys'), true)}
         {link('settings-model-button', 'Offline models', library.models.length ? `${library.models.length} · ${fileSize(library.models.reduce((sum, m) => sum + m.size, 0))}` : 'None', () => router.push('/library'))}
         {link('settings-find-model', 'Find my model', '', () => router.push('/onboarding'))}
+        {link('settings-invite', 'Invite a friend', '', () => router.push('/invite'))}
         {link('settings-import', 'Import chats', 'ChatGPT, Claude, Gemini, Grok', () => router.push('/import'))}
         {link('settings-data', 'Your data and export', '', () => router.push('/data'))}
         {link('settings-clear-local', 'Delete on-device chats', String(library.chats.length), () => library.chats.length && setSheet('clear'))}

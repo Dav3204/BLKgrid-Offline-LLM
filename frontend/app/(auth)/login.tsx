@@ -15,14 +15,14 @@ export default function Login() {
   const apple = async () => { const cred = await AppleAuthentication.signInAsync({ requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL] }); if (!cred.identityToken) throw new Error('Apple did not return an identity token'); await auth.signInWithApple(cred.identityToken, [cred.fullName?.givenName, cred.fullName?.familyName].filter(Boolean).join(' '), cred.email); };
   return <ScrollView testID="login-screen" style={s.root} contentContainerStyle={[s.content, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 20 }]}>
     <View style={s.wordmark}><Text testID="login-brand" style={s.wordmarkText}>BLKgrid</Text></View>
-    <View style={s.hero}><TypingHeadline /><Text testID="login-description" style={s.subtitle}>Think freely. Keep it local.{ '\n' }Connect your own cloud when you need it.</Text></View>
+    <View style={s.hero}><TypingHeadline /><Text testID="login-description" style={s.subtitle}>Think freely. Keep it private.{ '\n' }Chat offline, or in the cloud when you need it.</Text></View>
     <View style={s.actions}>
       {available && Platform.OS === 'ios' && <View pointerEvents={busy ? 'none' : 'auto'}><AppleAuthentication.AppleAuthenticationButton testID="apple-sign-in-button" buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN} buttonStyle={scheme === 'dark' ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK} cornerRadius={16} style={s.apple} onPress={() => run('apple', apple)} /></View>}
       <Pressable testID="google-sign-in-button" accessibilityRole="button" disabled={!!busy} style={({ pressed }) => [s.google, pressed && s.pressed]} onPress={() => run('google', auth.signInWithGoogle)}>{busy === 'google' ? <ActivityIndicator color={colors.onInk} /> : <><Icon name="logo-google" sf="g.circle" size={20} color={colors.onInk} /><Text style={s.googleText}>Continue with Google</Text></>}</Pressable>
       <Pressable testID="continue-as-guest-button" disabled={!!busy} style={s.guest} onPress={() => run('guest', () => auth.signInDev('Guest'))}>{busy === 'guest' ? <ActivityIndicator color={colors.onSurface} /> : <Text style={s.guestText}>Continue as Guest</Text>}</Pressable>
       <Pressable testID="offline-entry-button" disabled={!!busy} style={s.offline} onPress={() => run('offline', auth.useOffline)}><Icon name="phone-portrait-outline" sf="iphone" size={16} color={colors.secondaryText} /><Text style={s.offlineText}>Use on-device only</Text></Pressable>
       {(error || auth.error) && <Notice testID="login-error" text={error || auth.error!} error />}
-      <Text testID="login-privacy-note" style={s.footnote}>Cloud models require your API key. Local chats stay on this device. Guest history belongs to this session.</Text>
+      <Text testID="login-privacy-note" style={s.footnote}>Offline chats stay on this device. Other companies’ cloud models need your own API key. Guest history belongs to this session.</Text>
     </View>
   </ScrollView>;
 }

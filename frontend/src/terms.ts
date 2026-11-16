@@ -1,6 +1,6 @@
 // Legal documents shown in the app. Bump TERMS_VERSION whenever the Terms change
 // so everyone is asked to agree again.
-export const TERMS_VERSION = '2026-06c';
+export const TERMS_VERSION = '2026-06d';
 export const TERMS_UPDATED = 'June 2026';
 export const COMPANY = 'MEDIANStudos';
 export const CONTACT_EMAIL = 'davoshchep@gmail.com';
@@ -35,7 +35,7 @@ export const termsSections: Section[] = [
   { title: '3. Plans', body: [
     'Free plan: access to two built-in lite models, a limit of 20 messages per day (the allowance resets at midnight UTC and unused messages do not carry over), slower replies, and replies stop if you leave the app.',
     'Premium plan: no daily message cap on the built-in models, full-speed replies, offline models, the ability to connect your own API keys, background replies and performance controls. Premium does not include, and we do not pay for, usage on your own API keys: the provider of each key bills you directly. “Unlimited” means no daily message cap for normal personal use; automated, shared or abusive use is not permitted and may be limited or suspended.',
-    'Premium is sold as a monthly or yearly auto-renewing subscription, or as a one-time lifetime purchase. “Lifetime” means for as long as we offer the BLKgrid app; it is not a promise that the app or any particular model will always be available. We may also give Premium access by access code at our discretion; such access has no cash value and may be withdrawn. Prices, trials, renewal, cancellation and refunds are explained in the Billing and Refund Policy, which is part of these terms. We may change what each plan includes; changes to a paid plan will not reduce what you have already paid for during the current billing period.',
+    'Premium is sold as a monthly or yearly auto-renewing subscription, or as a one-time lifetime purchase. “Lifetime” means for as long as we offer the BLKgrid app; it is not a promise that the app or any particular model will always be available. We may also give Premium access by access code or by an invite from another user, at our discretion; such access has no cash value and may be withdrawn. Prices, trials, renewal, cancellation and refunds are explained in the Billing and Refund Policy, which is part of these terms. We may change what each plan includes; changes to a paid plan will not reduce what you have already paid for during the current billing period.',
   ] },
   { title: '4. AI answers can be wrong', body: [
     'AI models can produce answers that are inaccurate, incomplete, out of date, biased, offensive, or simply made up, even when they sound confident. Lite and offline models make more mistakes than large models.',
@@ -172,7 +172,7 @@ export const documents: Record<LegalDocId, LegalDoc> = {
       'Except where the law requires otherwise, payments are non-refundable and we do not provide refunds or credits for partly used periods. If you have a legal right to a refund or to withdraw from a purchase where you live, nothing here limits that right.',
       `If you were charged in error or Premium did not unlock after payment, email ${CONTACT_EMAIL} and we will help you fix it or support your refund request to Apple.`,
     ] },
-    { title: '7. Access codes', body: ['We may give some people an access code that unlocks Premium on their account without payment. Codes are personal, have no cash value, cannot be exchanged or refunded, and may be ended by us at any time.'] },
+    { title: '7. Access codes and invites', body: ['We may give some people an access code, or let users share an invite, that unlocks Premium on an account without payment. Access codes change regularly. Codes and invites have no cash value, cannot be exchanged or refunded, may be limited in how many times they work, and may be ended by us at any time.'] },
     { title: '8. Restoring purchases', body: ['If you reinstall the app or change phones, sign in to the same account and tap “Restore purchases” on the Premium screen.'] },
     contact,
   ] },

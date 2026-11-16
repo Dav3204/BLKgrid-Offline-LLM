@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/src/auth/auth-context';
 import { useProviderKeys, Provider, providerDetails, removeProviderKey, saveProviderKey } from '@/src/cloud-keys';
 import { makeStyles, useTheme } from '@/src/theme';
-import { Icon, IconButton, Notice, SectionLabel } from '@/src/components/ui';
+import { Icon, Notice, ScreenHeader, SectionLabel } from '@/src/components/ui';
 import { Sheet } from '@/src/components/sheet';
 import { usePlan } from '@/src/plan';
 
@@ -35,7 +35,7 @@ export default function CloudKeysScreen() {
     } catch (e: any) { setError(e.message || 'Could not save this key.'); } finally { setBusy(false); }
   };
   return <KeyboardAvoidingView style={s.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-    <View style={[s.header, { paddingTop: insets.top + 8 }]}><IconButton testID="keys-back-button" icon="chevron-back" sf="chevron.left" label="Back" onPress={goBack} /><Text style={s.headerText}>Cloud API Keys</Text><View style={s.headerSpace} /></View>
+    <ScreenHeader title="API keys" />
     <ScrollView testID="cloud-keys-screen" contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled">
       <Text testID="cloud-keys-title" style={s.title}>Your keys.{ '\n' }Your cloud.</Text><Text testID="cloud-keys-description" style={s.description}>Cloud models from OpenAI, Anthropic, Google and Perplexity only work with your own API key from that company. You pay that company directly for what you use. Without a key, those models stay locked.</Text>
       {!premium && !localOnly && <Pressable testID="keys-premium-notice" accessibilityRole="button" onPress={() => router.push('/paywall')}><Notice testID="keys-premium-text" text="Using your own API keys is part of Premium. Tap to see plans." /></Pressable>}

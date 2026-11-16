@@ -31,6 +31,8 @@ export type Prefs = {
   // Who is using the app, from the first-launch age question.
   ageGroup: 'adult' | 'teen' | null;
   guardianName: string | null;
+  // Invite code opened from a link before signing in; claimed after sign-in.
+  pendingInvite: string | null;
   notifications: boolean;
   introSeen: boolean;
   // Version of the Terms of Service the user agreed to, and when.
@@ -62,6 +64,7 @@ export const DEFAULT_PREFS: Prefs = {
   lockMemory: false,
   ageGroup: null,
   guardianName: null,
+  pendingInvite: null,
   notifications: false,
   introSeen: false,
   termsAccepted: null,

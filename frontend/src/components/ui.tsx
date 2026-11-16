@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, ViewProps, StyleProp, ViewStyle, ColorValue } from 'react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { SymbolView } from 'expo-symbols';
+import { Stack } from 'expo-router';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { BlurView } from 'expo-blur';
@@ -47,9 +48,10 @@ export function GlassButton(props: React.ComponentProps<typeof IconButton>) {
   return <Glass style={s.glassButton}><IconButton size={20} {...props} /></Glass>;
 }
 
-export function ScreenHeader({ title, onBack, top, testID }: { title: string; onBack: () => void; top: number; testID: string }) {
-  const s = useStyles();
-  return <View style={[s.header, { paddingTop: top + 8 }]}><GlassButton testID={`${testID}-back`} icon="chevron-back" sf="chevron.left" label="Back" onPress={onBack} /><Text testID={`${testID}-title`} style={s.headerTitle} numberOfLines={1}>{title}</Text><View style={s.headerSpace} /></View>;
+// Uses the system navigation bar: native title, back button and swipe-back.
+export function ScreenHeader({ title }: { title: string; onBack?: () => void; top?: number; testID?: string }) {
+  const { colors } = useTheme();
+  return <Stack.Screen options={{ headerShown: true, title, headerBackButtonDisplayMode: 'minimal', headerTintColor: colors.onSurface, headerStyle: { backgroundColor: colors.surface }, headerShadowVisible: false, headerTitleStyle: { color: colors.onSurface, fontWeight: '600' } }} />;
 }
 
 export function SectionLabel({ children, testID }: { children: React.ReactNode; testID: string }) {
@@ -67,9 +69,6 @@ const useStyles = makeStyles(c => ({
   iconButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   glassButton: { width: 44, height: 44, borderRadius: 22 },
   pressed: { opacity: .5, transform: [{ scale: .96 }] },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
-  headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600', color: c.onSurface, letterSpacing: -.3 },
-  headerSpace: { width: 44 },
   sectionLabel: { fontSize: 13, fontWeight: '500', color: c.secondaryText, marginTop: 32, marginBottom: 10, paddingHorizontal: 4 },
   notice: { flexDirection: 'row', gap: 9, paddingVertical: 12, alignItems: 'flex-start' },
   noticeText: { flex: 1, color: c.secondaryText, fontSize: 13, lineHeight: 19 },

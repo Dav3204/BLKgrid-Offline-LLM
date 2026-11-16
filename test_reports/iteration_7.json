@@ -1,0 +1,43 @@
+{
+  "summary": "Iteration 7 — weekly access codes, invite flow, side-menu history, native sub-screen headers, splash/terms/login, paywall code. Backend pytest: 12/12 PASS. Frontend UI at 390x844 & 360x640 clean: splash fades fully (no overlay blocking), terms gate (age-adult + terms-checkbox + terms-agree) works, login shows login-cursor circle + rotating headline without layout jumps, guest sign-in and onboarding-skip reach chat. Side menu exposes menu-new-chat, menu-library (Models), menu-paywall (Premium), menu-settings plus history-list with title-only rows; search-conversations is hidden with <6 chats. Long-press (~1s) on a history row triggers window.confirm (accepted) and the chat is removed; deleting the currently open chat returns to a new chat screen. Legal/* and settings sub-screens (keys, invite) render with native header (title + working back) and no doubled header or large blank gap. Paywall code entry: BLKAIFREE99 shows 'That code isn't valid this week.'; 320FREE unlocks (paywall-status: 'Premium is unlocked on this account with an access code.'). Guest on /invite sees invite-signin notice. No console/page errors observed (only benign warnings: expo-notifications web, RevenueCat unavailable — a known external blocker). Deprecated packages / SafeAreaView issues: none detected in files reviewed.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration7_codes_invites.py",
+    "/app/test_reports/pytest/iteration_7.xml",
+    "/app/test_reports/screenshots/iter7_01_splash.jpeg",
+    "/app/test_reports/screenshots/iter7_04_login.jpeg",
+    "/app/test_reports/screenshots/iter7_05_chat.jpeg",
+    "/app/test_reports/screenshots/iter7_07_menu_with_chats.jpeg",
+    "/app/test_reports/screenshots/iter7_09_settings.jpeg",
+    "/app/test_reports/screenshots/iter7_10_keys.jpeg",
+    "/app/test_reports/screenshots/iter7_11_invite_guest.jpeg",
+    "/app/test_reports/screenshots/iter7_12_legal.jpeg",
+    "/app/test_reports/screenshots/iter7_13_paywall_wrong.jpeg",
+    "/app/test_reports/screenshots/iter7_14_paywall_ok.jpeg",
+    "/app/test_reports/screenshots/iter7_20_history.jpeg",
+    "/app/test_reports/screenshots/iter7_21_after_delete.jpeg",
+    "/app/test_reports/screenshots/iter7_22_360x640.jpeg"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py: weekly_hash() and the four hashes are published in a public GitHub-visible file — fine since scrypt n=2^14 is used, but comment notes 'codes themselves are stored nowhere' which is accurate; the 4-week rotation logic (((now - ACCESS_CODE_START).days // 7) % 4) is correct and matches the published WEEK_CODES order verified in test_hash_table_matches_published_codes.",
+    "server.py: /api/plan/redeem rate-limit counter is incremented BEFORE validating the code, so even the week's correct code consumes an attempt; acceptable, but a successful redeem also still counts toward the 5/hr quota — consider resetting on success (not blocking).",
+    "server.py: /api/invite returns the cached creator invite even after it reached the 5-use cap, which is fine but uses_remaining is not surfaced; UI shows `uses of limit used` so the user infers it (OK).",
+    "server.py: a user with access_code already true can still redeem another INV- without decrementing the invite's uses — in redeem() the early-return 'return {access_code: True}' short-circuits before updating the invite. This is a minor economy bug: an already-Premium user clicking a friend's invite won't 'spend' a seat (desired), but it may be misleading to the inviter. Low priority."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration7_codes_invites.py (new)"
+  ],
+  "success_rate": {"backend": "100% (12/12)", "frontend": "100% of in-scope UI flows"},
+  "seed_data_creation": "Created and later deleted TEST_iter7 guest users, their sessions, invites, code_attempts, usage rows and conversations. UI-created guests (3 orphan uids) were also deleted by exact id after the session. No reusable credentials.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Current week index is 0 so 320FREE is active; BLKAIFREE99/BLKESCAPETHEAI/ARTIFICIALEXCELLIGENCE must return 400 'isn't valid this week'. ACCESS_CODE_START = 2026-11-16 UTC. Invite tokens are 'INV-' + 10 hex uppercase chars; limit 5 redemptions; guest cannot create (403); creator cannot redeem own (400). Guest route to promote to non-guest for testing: direct Mongo update auth_provider='apple'. Web preview localStorage key for bearer is 'session_token'. Known external blockers unchanged: Emergent key inactive (built-in replies fail), RevenueCat offerings missing, object storage 401 for images, llama.rn/push unavailable on web.",
+  "rca_of_issue": "N/A — no defects observed in this iteration."
+}
