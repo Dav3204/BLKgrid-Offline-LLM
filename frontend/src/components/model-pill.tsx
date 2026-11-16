@@ -8,10 +8,10 @@ import { Engine } from '@/src/state/prefs';
 import { Glass, Icon, Orb } from './ui';
 import { tap } from '@/src/haptics';
 
-type Props = { label: string; top: number; cloud: CloudModel[]; local: LocalModel[]; selectedId: string; currentEngine: Engine | null; localOnly: boolean; disabled?: boolean; saving?: boolean; onSelect: (id: string, engine: Engine) => void; onAddKey: () => void; onImport: () => void };
+type Props = { label: string; top: number; cloud: CloudModel[]; local: LocalModel[]; selectedId: string; currentEngine: Engine | null; localOnly: boolean; premium: boolean; onUpgrade: () => void; disabled?: boolean; saving?: boolean; onSelect: (id: string, engine: Engine) => void; onAddKey: () => void; onImport: () => void };
 
 // Island-sized pill in the header. Tapping it drops a glass bubble of models.
-export function ModelPill({ label, top, cloud, local, selectedId, currentEngine, localOnly, disabled, saving, onSelect, onAddKey, onImport }: Props) {
+export function ModelPill({ label, top, cloud, local, selectedId, currentEngine, localOnly, premium, onUpgrade, disabled, saving, onSelect, onAddKey, onImport }: Props) {
   const s = useStyles(); const { colors } = useTheme(); const { width, height } = useWindowDimensions();
   const [open, setOpen] = useState(false); const [mounted, setMounted] = useState(false);
   const pop = useSharedValue(0); const fade = useSharedValue(0);
@@ -22,11 +22,13 @@ export function ModelPill({ label, top, cloud, local, selectedId, currentEngine,
   const bubble = useAnimatedStyle(() => ({ opacity: fade.value, transform: [{ translateY: (pop.value - 1) * 26 }, { scaleX: 0.42 + pop.value * 0.58 }, { scaleY: 0.3 + pop.value * 0.7 }] }));
   const dim = useAnimatedStyle(() => ({ opacity: fade.value }));
   const choose = (id: string, engine: Engine) => { tap(); setOpen(false); onSelect(id, engine); };
-  const row = (id: string, engine: Engine, name: string, detail: string, available: boolean) => {
-    const selected = id === selectedId && available; const moves = !!currentEngine && currentEngine !== engine && available;
-    return <Pressable key={id} testID={`chat-select-model-${id}`} accessibilityRole="menuitem" disabled={!available || saving} accessibilityState={{ disabled: !available, selected }} style={({ pressed }) => [s.row, selected && s.selected, pressed && s.pressed]} onPress={() => choose(id, engine)}>
-      <View style={s.rowBody}><Text testID={`model-name-${id}`} style={[s.name, !available && s.locked]} numberOfLines={1}>{name}</Text><Text testID={available ? undefined : `model-unavailable-${id}`} style={s.detail} numberOfLines={1}>{moves ? 'Starts a new chat' : detail}</Text></View>
-      {selected ? <Icon name="checkmark" sf="checkmark" size={17} /> : !available ? <Icon name="lock-closed-outline" sf="lock" size={15} color={colors.muted} /> : null}
+  // paid=true rows belong to Premium: on the Free plan they open the upgrade screen.
+  const row = (id: string, engine: Engine, name: string, detail: string, available: boolean, paid: boolean) => {
+    const upsell = paid && !premium; const usable = available && !upsell;
+    const selected = id === selectedId && usable; const moves = !!currentEngine && currentEngine !== engine && usable;
+    return <Pressable key={id} testID={`chat-select-model-${id}`} accessibilityRole="menuitem" disabled={(!usable && !upsell) || saving} accessibilityState={{ disabled: !usable && !upsell, selected }} style={({ pressed }) => [s.row, selected && s.selected, pressed && s.pressed]} onPress={() => { if (upsell) { tap(); setOpen(false); onUpgrade(); } else choose(id, engine); }}>
+      <View style={s.rowBody}><Text testID={`model-name-${id}`} style={[s.name, !usable && s.locked]} numberOfLines={1}>{name}</Text><Text testID={usable ? undefined : `model-unavailable-${id}`} style={s.detail} numberOfLines={1}>{upsell ? 'Premium' : moves ? 'Starts a new chat' : detail}</Text></View>
+      {selected ? <Icon name="checkmark" sf="checkmark" size={17} /> : !usable ? <Icon name="lock-closed-outline" sf="lock" size={15} color={colors.muted} /> : null}
     </Pressable>;
   };
   const action = (testID: string, text: string, onPress: () => void) => <Pressable testID={testID} accessibilityRole="button" style={({ pressed }) => [s.action, pressed && s.pressed]} onPress={() => { setOpen(false); onPress(); }}><Icon name="add" sf="plus" size={16} color={colors.secondaryText} /><Text style={s.actionText}>{text}</Text></Pressable>;
@@ -39,11 +41,13 @@ export function ModelPill({ label, top, cloud, local, selectedId, currentEngine,
       <Animated.View style={[s.bubbleWrap, { top, width: Math.min(width - 32, 340), left: (width - Math.min(width - 32, 340)) / 2 }, bubble]}>
         <Glass solid testID="chat-model-sheet" accessibilityViewIsModal style={s.bubble}>
           <ScrollView style={{ maxHeight: height * 0.62 }} showsVerticalScrollIndicator={false}>
-            {!localOnly && <><Text testID="cloud-section-title" style={s.section}>Cloud</Text>
-              {cloud.length ? cloud.map(m => row(m.id, 'cloud', m.name, m.available ? m.description : m.unavailable_reason === 'Image storage unavailable' ? 'Image storage unavailable' : `Add your ${m.vendor} key`, m.available)) : <ActivityIndicator testID="models-loading" color={colors.onSurface} style={s.loading} />}
-              {action('models-manage-keys', 'Add an API key', onAddKey)}</>}
+            {!localOnly && <><Text testID="builtin-section-title" style={s.section}>{premium ? 'Built in · Unlimited' : 'Built in · Free'}</Text>
+              {cloud.length ? cloud.filter(m => m.builtin).map(m => row(m.id, 'cloud', m.name, m.description, m.available, false)) : <ActivityIndicator testID="models-loading" color={colors.onSurface} style={s.loading} />}
+              <Text testID="cloud-section-title" style={s.section}>Your API keys</Text>
+              {cloud.filter(m => !m.builtin).map(m => row(m.id, 'cloud', m.name, m.available ? m.description : m.unavailable_reason === 'Image storage unavailable' ? 'Image storage unavailable' : `Add your ${m.vendor} key`, m.available, true))}
+              {premium ? action('models-manage-keys', 'Add an API key', onAddKey) : action('models-upgrade', 'Unlock every model with Premium', onUpgrade)}</>}
             <Text testID="local-section-title" style={s.section}>On this device</Text>
-            {local.map(m => row(m.id, 'on_device', m.name, `${fileSize(m.size)} · Offline`, true))}
+            {local.map(m => row(m.id, 'on_device', m.name, `${fileSize(m.size)} · Offline`, true, true))}
             {action('picker-import-model', local.length ? 'Add another model' : 'Get an offline model', onImport)}
           </ScrollView>
         </Glass>

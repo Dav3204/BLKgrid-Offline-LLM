@@ -23,7 +23,7 @@ export default function Onboarding() {
   const done = step >= questions.length; const question = questions[Math.min(step, questions.length - 1)]; const chosen = answers[question.id] || [];
   const result = done ? recommend(answers) : null; const library = useLibrary();
   const installed = !!result && library.models.some(m => m.fileName === result.model.fileName);
-  const leave = (recommendedId?: string) => { setPrefs({ onboarded: true, ...(recommendedId && { recommendedId }) }); if (router.canGoBack()) router.back(); else router.replace('/chat/new'); };
+  const leave = (recommendedId?: string) => { setPrefs({ onboarded: true, ...(recommendedId && { recommendedId }), ...(result && answers.device && !answers.device.includes('unsure') && { memoryGb: result.memoryGb }) }); if (router.canGoBack()) router.back(); else router.replace('/chat/new'); };
   const toLibrary = () => { setPrefs({ onboarded: true, recommendedId: result!.model.id }); router.replace('/library'); };
   const toggle = (id: string) => { tap(); setAnswers(a => ({ ...a, [question.id]: question.multi ? (chosen.includes(id) ? chosen.filter(x => x !== id) : [...chosen, id]) : [id] })); };
   const openLink = (url: string) => { setLinkError(''); Linking.openURL(url).catch(() => setLinkError('Could not open the link. Check your connection and try again.')); };

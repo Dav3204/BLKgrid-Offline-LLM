@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { secureStorage } from '@/src/vault';
 import { LocalConversation, LocalModel } from './types';
 import { deleteModelFile } from './model-files';
 import { unloadModel } from './runtime';
@@ -14,9 +14,9 @@ let writes = Promise.resolve();
 export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<Library>(current);
   const [ready, setReady] = useState(false);
-  useEffect(() => { AsyncStorage.getItem(KEY).then(raw => { if (raw) current = JSON.parse(raw); setState(current); }).catch(() => {}).finally(() => setReady(true)); }, []);
+  useEffect(() => { secureStorage.get(KEY).then(raw => { if (raw) current = JSON.parse(raw); setState(current); }).catch(() => {}).finally(() => setReady(true)); }, []);
   const update = (fn: (value: Library) => Library) => {
-    const operation = writes.then(async () => { const next = fn(current); await AsyncStorage.setItem(KEY, JSON.stringify(next)); current = next; setState(next); });
+    const operation = writes.then(async () => { const next = fn(current); await secureStorage.set(KEY, JSON.stringify(next)); current = next; setState(next); });
     writes = operation.catch(() => {}); return operation;
   };
   return <LibraryContext.Provider value={{ ...state, ready,

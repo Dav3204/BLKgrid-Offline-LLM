@@ -1,14 +1,8 @@
-"""Account-scoped cloud credentials. Raw keys never leave write requests/provider calls."""
-import base64
-import json
-import os
+"""User-supplied provider keys. They live encrypted on the user's device and are only passed through."""
 from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
 import httpx
-from cryptography.fernet import Fernet, InvalidToken
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from fastapi import Header, HTTPException
 from pydantic import BaseModel, Field, SecretStr, field_validator
 from pymongo import ReturnDocument
@@ -42,44 +36,6 @@ class KeyList(BaseModel):
     providers: list[KeyStatus]
 
 
-def cipher():
-    secret = os.getenv('JWT_SECRET', '')
-    if len(secret) < 32:
-        raise HTTPException(503, 'Secure key storage is not configured')
-    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b'private-intelligence/provider-keys/v1').derive(secret.encode())
-    return Fernet(base64.urlsafe_b64encode(key))
-
-
-def encrypt_key(user_id, provider, key):
-    return cipher().encrypt(json.dumps({'user_id': user_id, 'provider': provider, 'key': key}).encode()).decode()
-
-
-async def read_key(db, user_id, provider):
-    row = await db.provider_keys.find_one({'user_id': user_id, 'provider': provider}, {'_id': 0})
-    if not row:
-        raise HTTPException(403, f'Add your {PROVIDERS[provider]} API key in Settings to enable this cloud model.')
-    expiry = row.get('expires_at')
-    if expiry and expiry.replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc):
-        raise HTTPException(403, 'Your saved key has expired. Add it again in Settings.')
-    try:
-        payload = json.loads(cipher().decrypt(row['encrypted_key'].encode()))
-        if payload['user_id'] != user_id or payload['provider'] != provider:
-            raise ValueError('Credential scope mismatch')
-        return payload['key']
-    except (InvalidToken, ValueError, KeyError) as exc:
-        raise HTTPException(503, 'Your saved key could not be read. Replace it in Settings.') from exc
-
-
-async def key_statuses(db, user_id):
-    rows = await db.provider_keys.find({'user_id': user_id}, {'_id': 0, 'encrypted_key': 0}).to_list(4)
-    now = datetime.now(timezone.utc)
-    stored = {row['provider']: row for row in rows if not row.get('expires_at') or row['expires_at'].replace(tzinfo=timezone.utc) > now}
-    return [KeyStatus(provider=provider, label=label, configured=provider in stored,
-                      verified=stored.get(provider, {}).get('verified', False),
-                      last_four=stored.get(provider, {}).get('last_four'),
-                      updated_at=stored.get(provider, {}).get('updated_at')) for provider, label in PROVIDERS.items()]
-
-
 async def verify_key(provider, key):
     # Perplexity has no documented free key-check endpoint. Mark saved, not verified.
     if provider == 'perplexity':
@@ -102,31 +58,21 @@ async def verify_key(provider, key):
     return True
 
 
-def register_key_routes(api, db, get_current_user):
-    @api.get('/provider-keys', response_model=KeyList)
-    async def list_keys(authorization: Optional[str] = Header(None)):
-        user = await get_current_user(authorization)
-        return KeyList(providers=await key_statuses(db, user['user_id']))
+def provided_key(provider, header_value):
+    """The user's key travels with each request from their device; it is never stored here."""
+    key = (header_value or '').strip()
+    if len(key) < 16 or not key.isascii() or any(c.isspace() for c in key):
+        raise HTTPException(403, f'Add your own {PROVIDERS[provider]} API key in API keys to use this cloud model.')
+    return key
 
-    @api.put('/provider-keys/{provider}', response_model=KeyStatus)
-    async def save_key(provider: Provider, body: KeyBody, authorization: Optional[str] = Header(None)):
+
+def register_key_routes(api, db, get_current_user):
+    @api.post('/provider-keys/{provider}/check')
+    async def check_key(provider: Provider, body: KeyBody, authorization: Optional[str] = Header(None)):
         user = await get_current_user(authorization)
         now = datetime.now(timezone.utc)
         period = int(now.timestamp()) // 60
         attempts = await db.key_attempts.find_one_and_update({'user_id': user['user_id'], 'period': period}, {'$inc': {'count': 1}, '$setOnInsert': {'expires_at': now + timedelta(minutes=2)}}, upsert=True, projection={'_id': 0}, return_document=ReturnDocument.AFTER)
         if attempts['count'] > 8:
             raise HTTPException(429, 'Too many key checks. Try again in a minute.')
-        raw = body.api_key.get_secret_value()
-        encrypted = encrypt_key(user['user_id'], provider, raw)
-        verified = await verify_key(provider, raw)
-        record = {'encrypted_key': encrypted, 'last_four': raw[-4:], 'verified': verified, 'updated_at': now}
-        if user.get('auth_provider') == 'guest':
-            record['expires_at'] = now + timedelta(days=7)
-        await db.provider_keys.update_one({'user_id': user['user_id'], 'provider': provider}, {'$set': record}, upsert=True)
-        return KeyStatus(provider=provider, label=PROVIDERS[provider], configured=True, verified=verified, last_four=raw[-4:], updated_at=now)
-
-    @api.delete('/provider-keys/{provider}')
-    async def remove_key(provider: Provider, authorization: Optional[str] = Header(None)):
-        user = await get_current_user(authorization)
-        await db.provider_keys.delete_one({'user_id': user['user_id'], 'provider': provider})
-        return {'ok': True}
+        return {'verified': await verify_key(provider, body.api_key.get_secret_value())}

@@ -1,3 +1,5 @@
+import { AppState } from 'react-native';
+import { useAuth } from '@/src/auth/auth-context';
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { useLibrary } from './library';
 import { deleteModelFile, downloadModelFile } from './model-files';
@@ -12,7 +14,8 @@ const DownloadsContext = createContext<Ctx | null>(null);
 
 // Lives above the screens so a download keeps going while you move around the app.
 export function DownloadsProvider({ children }: { children: React.ReactNode }) {
-  const library = useLibrary(); const { setPrefs } = usePrefs();
+  const library = useLibrary(); const { prefs, setPrefs } = usePrefs(); const { authFetch, localOnly } = useAuth();
+  const notify = useRef({ on: false, authFetch }); notify.current = { on: prefs.notifications && !localOnly, authFetch };
   const libraryRef = useRef(library); libraryRef.current = library;
   const [jobs, setJobs] = useState<Record<string, DownloadJob>>({});
   const controllers = useRef<Record<string, AbortController>>({});
@@ -30,6 +33,8 @@ export function DownloadsProvider({ children }: { children: React.ReactNode }) {
       await libraryRef.current.addModel({ ...model, name: item.name });
       setPrefs({ modelId: model.id, engine: 'on_device' });
       set(item.id, null); tapSuccess();
+      // Finished while the app was not on screen: send a notification.
+      if (notify.current.on && AppState.currentState !== 'active') notify.current.authFetch('/api/notify/download', { method: 'POST', body: JSON.stringify({ name: item.name }) }).catch(() => {});
     } catch (e: any) {
       if (model) await deleteModelFile(model).catch(() => {});
       if (controller.signal.aborted) set(item.id, null);

@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { secureStorage } from "@/src/vault";
+import { detectedMemoryGb } from "@/src/local/tuning";
 import { AppearanceMode, setAppearance } from "@/src/theme";
 import { setHapticsEnabled } from "@/src/haptics";
 
@@ -19,6 +20,18 @@ export type Prefs = {
   performance: number;
   speed: number;
   backgroundRun: boolean;
+  // On-device engine controls.
+  memoryGb: number;
+  contextSize: number;
+  replyLength: number;
+  focus: number;
+  repeatPenalty: number;
+  keepLoaded: boolean;
+  lockMemory: boolean;
+  // Who is using the app, from the first-launch age question.
+  ageGroup: 'adult' | 'teen' | null;
+  guardianName: string | null;
+  notifications: boolean;
   introSeen: boolean;
   // Version of the Terms of Service the user agreed to, and when.
   termsAccepted: string | null;
@@ -29,7 +42,7 @@ export type Prefs = {
 
 export const DEFAULT_PREFS: Prefs = {
   engine: "cloud",
-  modelId: "gpt-5.4-mini",
+  modelId: "blk-lite-gpt",
   temperature: 0.7,
   systemPrompt: "",
   appearance: "dark",
@@ -40,6 +53,16 @@ export const DEFAULT_PREFS: Prefs = {
   performance: 50,
   speed: 50,
   backgroundRun: false,
+  memoryGb: 0,
+  contextSize: 4096,
+  replyLength: 1024,
+  focus: 0.95,
+  repeatPenalty: 1.1,
+  keepLoaded: true,
+  lockMemory: false,
+  ageGroup: null,
+  guardianName: null,
+  notifications: false,
   introSeen: false,
   termsAccepted: null,
   termsAcceptedAt: null,
@@ -59,7 +82,7 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
-        const raw = await AsyncStorage.getItem(KEY);
+        const raw = await secureStorage.get(KEY);
         if (raw) {
           const stored = { ...DEFAULT_PREFS, ...JSON.parse(raw) };
           const aliases: Record<string, string> = { 'llama-3.2-1b': 'gpt-5.4-mini', 'phi-3-mini': 'gpt-5.4', 'gemma-2b': 'gemini-flash', 'claude-haiku': 'claude-sonnet' };
@@ -71,6 +94,8 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
           setPrefsState(stored);
         }
       } catch {}
+      // First run: size the engine for this phone's memory (8 GB assumed when unknown).
+      setPrefsState(current => current.memoryGb ? current : { ...current, memoryGb: detectedMemoryGb() || 8 });
       setReady(true);
     })();
   }, []);
@@ -80,7 +105,7 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     if (next.haptics !== undefined) setHapticsEnabled(next.haptics);
     setPrefsState((prev) => {
       const merged = { ...prev, ...next };
-      AsyncStorage.setItem(KEY, JSON.stringify(merged)).catch(() => {});
+      secureStorage.set(KEY, JSON.stringify(merged)).catch(() => {});
       return merged;
     });
   }, []);

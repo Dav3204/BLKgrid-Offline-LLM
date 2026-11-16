@@ -8,11 +8,13 @@ import { ChatSummary, useChats } from '@/src/chat/use-chats';
 import { Glass, Icon, IconButton, IconProps } from './ui';
 import { tap } from '@/src/haptics';
 
-export type MenuTarget = 'library' | 'onboarding' | 'keys' | 'settings';
+export type MenuTarget = 'data' | 'library' | 'onboarding' | 'keys' | 'settings' | 'import' | 'paywall';
 const links: { id: MenuTarget; label: string; icon: IconProps['name']; sf: string }[] = [
   { id: 'library', label: 'Offline models', icon: 'download-outline', sf: 'arrow.down.circle' },
   { id: 'onboarding', label: 'Find my model', icon: 'compass-outline', sf: 'safari' },
   { id: 'keys', label: 'API keys', icon: 'key-outline', sf: 'key' },
+  { id: 'import', label: 'Import chats', icon: 'cloud-upload-outline', sf: 'square.and.arrow.down' },
+  { id: 'paywall', label: 'Premium', icon: 'star-outline', sf: 'star' },
   { id: 'settings', label: 'Settings', icon: 'settings-outline', sf: 'gearshape' },
 ];
 

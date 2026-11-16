@@ -10,7 +10,7 @@ import { tap } from '@/src/haptics';
 const pages: { title: string; body: string; icon?: IconProps['name']; sf?: string }[] = [
   { title: 'Meet BLKgrid.', body: 'A calm, private place to ask, write and think with AI.' },
   { title: 'Runs on your phone.', body: 'Download an open model once and chat offline. Nothing leaves your device.', icon: 'phone-portrait-outline', sf: 'iphone' },
-  { title: 'Your keys, your cloud.', body: 'Want more power? Connect your own OpenAI, Anthropic, Gemini or Perplexity key. No key, no cloud requests.', icon: 'key-outline', sf: 'key' },
+  { title: 'Your keys, your cloud.', body: 'Two built-in lite models are free every day. With Premium you can also connect your own OpenAI, Anthropic, Gemini or Perplexity key, billed to you by that company.', icon: 'key-outline', sf: 'key' },
 ];
 
 // Shown once, the first time the app is opened.

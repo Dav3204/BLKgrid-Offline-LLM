@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { fetch as streamFetch } from 'expo/fetch';
 import { useQueryClient } from '@tanstack/react-query';
@@ -8,11 +8,12 @@ import { useLibrary } from '@/src/local/library';
 import { ChatMessage, LocalConversation } from '@/src/local/types';
 import { localReply } from '@/src/local/runtime';
 import { engineParams } from '@/src/local/tuning';
-import { canonicalModel } from '@/src/models';
+import { CloudModel, canonicalModel } from '@/src/models';
+import { getProviderKey } from '@/src/cloud-keys';
 import { API_URL } from '@/src/config';
 
 // routeId 'new' is an unsaved chat: the conversation is created on first send.
-export function useConversation(routeId: string) {
+export function useConversation(routeId: string, premium = false) {
   const isNew = routeId === 'new';
   const auth = useAuth(); const { prefs, setPrefs } = usePrefs(); const library = useLibrary(); const qc = useQueryClient();
   const libraryRef = useRef(library); libraryRef.current = library;
@@ -20,7 +21,8 @@ export function useConversation(routeId: string) {
   const [cid, setCid] = useState<string | null>(isNew ? null : routeId); const cidRef = useRef(cid);
   const [messages, setMessages] = useState<ChatMessage[]>([]); const [title, setTitle] = useState('New Chat'); const [savedModel, setSavedModel] = useState('');
   const [loading, setLoading] = useState(!isNew); const [streaming, setStreaming] = useState(false); const [error, setError] = useState(''); const [reload, setReload] = useState(0); const [loaded, setLoaded] = useState(isNew);
-  const [modelSaving, setModelSaving] = useState(false);
+  const [modelSaving, setModelSaving] = useState(false); const [limitHit, setLimitHit] = useState(false);
+  const premiumRef = useRef(premium); premiumRef.current = premium;
   const abort = useRef<AbortController | null>(null); const working = useRef(false);
   const { authFetch } = auth;
   const local = cid ? cid.startsWith('local-chat-') : prefs.engine === 'on_device' || auth.localOnly;
@@ -45,9 +47,31 @@ export function useConversation(routeId: string) {
     return () => { alive = false; };
   }, [routeId, isNew, authFetch, library.ready, reload]);
   useEffect(() => () => abort.current?.abort(), []);
-  // "Run in background" off: leaving the app stops the reply.
-  useEffect(() => { const sub = AppState.addEventListener('change', next => { if (next === 'background' && !prefsRef.current.backgroundRun) abort.current?.abort(); }); return () => sub.remove(); }, []);
+  // Leaving the app: an offline reply stops unless "Run in background" is on.
+  // A cloud reply keeps going on the server, which sends a notification when it is done.
+  const away = useRef(false); const localRef = useRef(local); localRef.current = local;
+  useEffect(() => { const sub = AppState.addEventListener('change', next => {
+    const id = cidRef.current; const cloud = !!id && !localRef.current;
+    if (next === 'background' && working.current) {
+      // Free plan: replies do not continue in the background.
+      if (!premiumRef.current) abort.current?.abort();
+      else if (cloud) { away.current = true; authFetch(`/api/conversations/${id}/away`, { method: 'POST', body: JSON.stringify({ away: true }) }).catch(() => {}); }
+      else if (!prefsRef.current.backgroundRun) abort.current?.abort();
+    }
+    if (next === 'active' && working.current && cloud) authFetch(`/api/conversations/${id}/away`, { method: 'POST', body: JSON.stringify({ away: false }) }).catch(() => {});
+  }); return () => sub.remove(); }, [authFetch]);
+  // After coming back: wait for the reply the server finished (or is finishing) without us.
+  const recover = async (id: string, count: number, signal: AbortSignal) => {
+    for (let n = 0; n < 120 && !signal.aborted; n++) {
+      const res = await authFetch(`/api/conversations/${id}/messages`).catch(() => null);
+      const data = res?.ok ? await res.json() : null;
+      if (data && data.messages.length > count && data.messages[data.messages.length - 1].role === 'assistant') { setMessages(data.messages); return true; }
+      await new Promise(resolve => setTimeout(resolve, 2500));
+    }
+    return false;
+  };
 
+  const clearLimit = useCallback(() => setLimitHit(false), []);
   const saveLocal = async (id: string, model: string, next: ChatMessage[], nextTitle: string) => {
     const chat: LocalConversation = { id, title: nextTitle, model_id: model, engine: 'on_device', updated_at: new Date().toISOString(), last_preview: next[next.length - 1]?.content.slice(0, 120) || '', messages: next };
     await libraryRef.current.saveChat(chat);
@@ -77,12 +101,12 @@ export function useConversation(routeId: string) {
     const lastUser = previous.map(m => m.role).lastIndexOf('user');
     const content = regenerate ? previous[lastUser]?.content : text.trim();
     if (!content) return false;
-    working.current = true; setStreaming(true); setError('');
+    working.current = true; away.current = false; setStreaming(true); setError('');
     const controller = new AbortController(); abort.current = controller;
     const assistant: ChatMessage = { id: `assistant-${Date.now()}`, role: 'assistant', content: '' };
     const next: ChatMessage[] = regenerate ? previous.slice(0, lastUser + 1) : [...previous, { id: `user-${Date.now()}`, role: 'user', content }];
     const nextTitle = title === 'New Chat' ? content.slice(0, 48) : title;
-    const tuning = { cpuPower: prefs.cpuPower, performance: prefs.performance, speed: prefs.speed };
+    const tuning = prefs;
     let accepted = false; let full = ''; let finalImage: string | null = null; let finalSources: string[] = [];
     const updateAssistant = (patch: Partial<ChatMessage>) => setMessages(current => current.map(m => m.id === assistant.id ? { ...m, ...patch } : m));
     const wasLocal = local; const model = modelId; let id = cidRef.current;
@@ -94,7 +118,7 @@ export function useConversation(routeId: string) {
         if (!id) adopt(`local-chat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
         // localReply is the only inference path here; there is no cloud fallback.
         await saveLocal(id!, model, next, nextTitle); accepted = true; setTitle(nextTitle);
-        full = await localReply(file, next, prefs.systemPrompt, prefs.temperature, tuning, token => { full += token; updateAssistant({ content: full }); }, controller.signal);
+        full = await localReply(file, next, prefs.systemPrompt, prefs.temperature, tuning, prefs.keepLoaded, token => { full += token; updateAssistant({ content: full }); }, controller.signal);
         updateAssistant({ content: full });
         await saveLocal(id!, model, [...next, { ...assistant, content: full }], nextTitle);
       } else {
@@ -103,8 +127,12 @@ export function useConversation(routeId: string) {
           const json = await created.json(); if (!created.ok) throw new Error(json.detail || 'Could not start a chat.');
           adopt(json.id);
         }
-        const res = await streamFetch(`${API_URL}/api/conversations/${id}/stream`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` }, body: JSON.stringify({ content, model_id: model, engine: 'cloud', temperature: prefs.temperature, system_prompt: prefs.systemPrompt || null, regenerate, history_limit: engineParams(tuning).history }), signal: controller.signal });
+        // Your own key for this model's provider is read from this device and sent only with this request.
+        const info = qc.getQueriesData<CloudModel[]>({ queryKey: ['models'] }).flatMap(([, list]) => list || []).find(m => m.id === model);
+        const ownKey = info && !info.builtin && auth.user ? await getProviderKey(auth.user.user_id, info.key_provider) : null;
+        const res = await streamFetch(`${API_URL}/api/conversations/${id}/stream`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}`, ...(ownKey && { 'X-Provider-Key': ownKey }) }, body: JSON.stringify({ content, model_id: model, engine: 'cloud', temperature: prefs.temperature, system_prompt: prefs.systemPrompt || null, regenerate, premium, history_limit: premium ? engineParams(tuning).history : 8 }), signal: controller.signal });
         if (res.status === 401) { await auth.signOut(); throw new Error('Your session expired. Please sign in again.'); }
+        if (res.status === 402) { setLimitHit(true); throw new Error('You’ve used today’s free messages.'); }
         if (!res.ok) { const data = await res.json().catch(() => ({})); throw new Error(typeof data.detail === 'string' ? data.detail : 'Could not send this message.'); }
         if (!res.body) throw new Error('Streaming is unavailable. Please try again.');
         accepted = true; setTitle(nextTitle);
@@ -127,11 +155,12 @@ export function useConversation(routeId: string) {
       return true;
     } catch (e: any) {
       const stopped = controller.signal.aborted;
+      if (!stopped && !wasLocal && accepted && away.current && id && await recover(id, next.length, controller.signal)) return true;
       setError(stopped ? 'Generation stopped.' : e.message || 'Unable to generate a reply.');
       if (accepted) { if (full) updateAssistant({ content: full, failed: true }); else setMessages(next); }
       else setMessages(previous);
       return false;
-    } finally { working.current = false; setStreaming(false); abort.current = null; if (!wasLocal) void qc.invalidateQueries({ queryKey: ['conversations'] }); }
+    } finally { working.current = false; setStreaming(false); abort.current = null; if (!wasLocal) { void qc.invalidateQueries({ queryKey: ['conversations'] }); void qc.invalidateQueries({ queryKey: ['plan'] }); } }
   };
-  return { cid, local, messages, title, modelId, changeModel, modelSaving, loading, streaming, error, setError, loaded, send: (text: string) => run(text, false), regenerate: () => run('', true), stop: () => abort.current?.abort(), retryLoad: () => setReload(n => n + 1) };
+  return { limitHit, clearLimit, cid, local, messages, title, modelId, changeModel, modelSaving, loading, streaming, error, setError, loaded, send: (text: string) => run(text, false), regenerate: () => run('', true), stop: () => abort.current?.abort(), retryLoad: () => setReload(n => n + 1) };
 }

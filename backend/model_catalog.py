@@ -1,7 +1,10 @@
 """Only advertise the provider and model actually used for a request."""
 from fastapi import HTTPException
 
+# Built-in models need no user key; free accounts get a daily allowance of them.
 MODELS = [
+    dict(id="blk-lite-gpt", name="GPT Lite", vendor="OpenAI", kind="chat", description="A light version of ChatGPT", cloud_provider="openai", cloud_model="gpt-5-nano", builtin=True),
+    dict(id="blk-lite-gemini", name="Gemini Lite", vendor="Google", kind="chat", description="A light version of Gemini", cloud_provider="gemini", cloud_model="gemini-2.5-flash", builtin=True),
     dict(id="gpt-5.4-mini", name="GPT 5.4 mini", vendor="OpenAI", kind="chat", description="Quick, thoughtful everyday help", cloud_provider="openai", cloud_model="gpt-5.4-mini"),
     dict(id="gpt-5.4", name="GPT 5.4", vendor="OpenAI", kind="chat", description="Reasoning, writing and complex ideas", cloud_provider="openai", cloud_model="gpt-5.4"),
     dict(id="gemini-flash", name="Gemini Flash", vendor="Google", kind="chat", description="Fast answers with a fresh perspective", cloud_provider="gemini", cloud_model="gemini-3-flash-preview"),
@@ -24,6 +27,6 @@ def model_config(model_id: str) -> dict:
 def public_models(configured: set[str] | None = None, image_storage_ready: bool = True) -> list[dict]:
     configured = configured or set()
     return [{**{k: v for k, v in m.items() if not k.startswith("cloud_")}, "on_device": False, 'key_provider': m['cloud_provider'],
-             "available": m['cloud_provider'] in configured and (m['kind'] != 'image' or image_storage_ready),
-             "unavailable_reason": "Add your API key" if m['cloud_provider'] not in configured else 'Image storage unavailable' if m['kind'] == 'image' and not image_storage_ready else None}
+             "available": True if m.get('builtin') else m['cloud_provider'] in configured and (m['kind'] != 'image' or image_storage_ready),
+             "unavailable_reason": None if m.get('builtin') else "Add your API key" if m['cloud_provider'] not in configured else 'Image storage unavailable' if m['kind'] == 'image' and not image_storage_ready else None}
             for m in MODELS]

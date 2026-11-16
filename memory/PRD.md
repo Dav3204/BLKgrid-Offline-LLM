@@ -87,3 +87,14 @@ User asked: "Make it like ChatGPT's app and refine everything" plus: orb typing 
 - Image storage 401 still open; image models stay locked.
 
 - Side menu is now an edge-attached drawer (no floating island); History button removed, full chat history is inline in the menu scroll (search appears with 6+ chats).
+
+
+## June 2026 (later) — plans, legal, encryption, downloads
+- Plans: Free = built-in `blk-lite-gpt` (gpt-5-nano) + `blk-lite-gemini` (gemini-2.5-flash) via EMERGENT_LLM_KEY, 20 msgs/day (`usage` collection, `/api/plan`), slow streaming, no background, creativity/speed/engine controls locked. Premium = RevenueCat entitlement `pro` (monthly $15 w/ 1-month trial, yearly $130, lifetime $300) OR access code (`POST /api/plan/redeem`, scrypt hash in server.py; code given by owner, never stored in plaintext) -> `users.access_code`.
+- Paywall `app/paywall.tsx` shows static USD prices when the store has no offerings; Subscribe explains the store is not connected. RevenueCat products are NOT provisioned yet (proxy returns "API key is inactive"). When the key works: run the RevenueCat playbook setup (entitlement `pro`, packages $rc_monthly/$rc_annual/$rc_lifetime, EXPO_PUBLIC_REVENUECAT_* keys).
+- BLOCKER: EMERGENT_LLM_KEY reported inactive -> built-in models, RevenueCat provisioning, object storage, image models all fail until support reactivates it.
+- BYOK keys: stored ONLY on device (SecureStore; web = vault-encrypted storage) in `src/cloud-keys.ts`; sent per request as `X-Provider-Key`; `/api/models` gets `X-Key-Providers`; `POST /api/provider-keys/{p}/check` verifies without storing; `provider_keys` collection dropped at startup. BYOK requires Premium.
+- Encryption: server `vault.py` Fernet for message content, conversation title/preview (startup migration). Device `src/vault.ts` AES-256-GCM for prefs + offline chats.
+- Legal: `src/terms.ts` (Terms, Privacy, Cookies, Billing/Refund, Children & Teens; company MEDIANStudos, Missouri, davoshchep@gmail.com), `/terms` gate with age question (under 13 blocked, 13-17 needs guardian name + consent), `/legal/[doc]`. Bump TERMS_VERSION on any change.
+- Other: in-app model downloads (`src/local/downloads.tsx`), 11-model catalogue incl. 7B-14B, memory tiers 4/8/12/14+ GB, engine controls (threads up to 10, context, reply length, top-p, repeat penalty, keep loaded, mlock, presets), `/import` (ChatGPT/Claude/Gemini/Grok exports), `/data` (view + export), push (`backend/push.py`, `src/push.ts`, iOS only), confidentiality guard appended to system prompts.
+- Requested, NOT started: AI voice (read aloud / talk), audio generation, image editing tools (needs working Emergent key + clarification).
