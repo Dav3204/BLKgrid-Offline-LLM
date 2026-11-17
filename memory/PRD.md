@@ -131,3 +131,8 @@ User chose: build all three, powered by the user's OWN OpenAI key (not the Emerg
 - Voice mode uses the chat's current model for the answer (any model, including offline); only speech-to-text and text-to-speech use OpenAI.
 - NOT verified live: no real OpenAI key was available, so real transcription, speech and picture output are untested; gating, error paths and UI are tested. Microphone recording needs a real device/browser mic.
 - Device pictures do not sync to other devices and are not deleted with the conversation.
+
+## iOS build fix (provisioning profile)
+- EAS iOS archive failed: profile lacks Extended Virtual Addressing / Increased Memory Limit. Cause: llama.rn plugin `enableEntitlements: true` in app.json. Set to `false` so the build signs with the platform-generated profile.
+- Trade-off: without those entitlements iOS gives the app less memory, so large offline models may fail to load or be closed by iOS. To restore: enable both capabilities on the App ID in the Apple Developer portal, re-provision signing, then set `enableEntitlements: true` again.
+- Deployment check also flagged (not changed): `db.provider_keys.drop()` in `startup_tasks()` (intentional privacy cleanup), no in-app account deletion, RevenueCat keys missing.
