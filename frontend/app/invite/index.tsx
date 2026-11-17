@@ -25,7 +25,7 @@ export default function InviteScreen() {
     <ScreenHeader title="Invite a friend" />
     <ScrollView testID="invite-screen" contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 40 }]}>
       <Text style={s.title}>Give a friend{'\n'}Premium.</Text>
-      <Text style={s.subtitle}>Your invite unlocks Premium for up to {invite.data?.limit ?? 5} friends. They need BLKgrid installed first.</Text>
+      <Text style={s.subtitle}>Your invite unlocks Premium for up to {invite.data?.limit ?? 4} friends. They need BLKgrid installed first.</Text>
       {guest ? <Notice testID="invite-signin" text="Sign in with Apple or Google to invite friends." />
         : invite.isLoading ? <ActivityIndicator testID="invite-loading" color={colors.onSurface} style={s.loading} />
         : invite.error ? <Notice testID="invite-error" text={invite.error.message} error />

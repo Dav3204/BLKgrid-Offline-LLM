@@ -21,6 +21,10 @@ export const catalogue: Record<string, Recommended> = {
   'qwen-14b': { minGb: 16, id: 'qwen-14b', name: 'Qwen 2.5 · 14B', maker: 'Alibaba', size: '9.0 GB', bytes: 8988110976, ram: 'phones with 16 GB of memory', good: 'The largest option here. Best answers, slowest replies. Close other apps before using it.', ...hf('bartowski/Qwen2.5-14B-Instruct-GGUF', 'Qwen2.5-14B-Instruct-Q4_K_M.gguf') },
 };
 
+// The two small models the Free plan may download.
+export const FREE_OFFLINE = ['qwen-0.5b', 'llama-1b'];
+export const isFreeOfflineFile = (fileName: string) => FREE_OFFLINE.some(id => catalogue[id].fileName === fileName);
+
 export type Question = { id: 'use' | 'device' | 'storage' | 'priority' | 'network'; title: string; hint: string; multi?: boolean; options: { id: string; label: string; detail: string }[] };
 
 export const questions: Question[] = [

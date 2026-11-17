@@ -33,7 +33,11 @@ export type Prefs = {
   guardianName: string | null;
   // Invite code opened from a link before signing in; claimed after sign-in.
   pendingInvite: string | null;
+  signedInBefore: boolean;
   notifications: boolean;
+  // Voice mode: the speaking voice, and whether a pause in speech sends the message.
+  voice: 'alloy' | 'ash' | 'coral' | 'sage';
+  handsFree: boolean;
   introSeen: boolean;
   // Version of the Terms of Service the user agreed to, and when.
   termsAccepted: string | null;
@@ -65,7 +69,10 @@ export const DEFAULT_PREFS: Prefs = {
   ageGroup: null,
   guardianName: null,
   pendingInvite: null,
+  signedInBefore: false,
   notifications: false,
+  voice: "alloy",
+  handsFree: true,
   introSeen: false,
   termsAccepted: null,
   termsAcceptedAt: null,

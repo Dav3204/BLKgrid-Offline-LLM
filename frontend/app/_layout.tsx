@@ -24,7 +24,6 @@ import { registerIfAllowed } from "@/src/push";
 import { usePlan } from "@/src/plan";
 import { initializeRevenueCat, SubscriptionProvider } from "@/src/subscription";
 
-const SPLASH_MS = 1600;
 
 // The store SDK is set up once, before any screen mounts.
 try { initializeRevenueCat(); } catch (err) { console.warn("RevenueCat unavailable:", err); }
@@ -86,13 +85,16 @@ function InviteClaimer() {
 // Do not mount any route/query before persisted privacy preferences are known.
 function RootNavigator() {
   const { status } = useAuth();
-  const { ready: prefsReady } = usePrefs();
+  const { ready: prefsReady, prefs, setPrefs } = usePrefs();
   const { ready: libraryReady } = useLibrary();
   const { colors, scheme } = useTheme();
-  const [held, setHeld] = useState(true);
   const [splash, setSplash] = useState(true);
-  useEffect(() => { const timer = setTimeout(() => setHeld(false), SPLASH_MS); return () => clearTimeout(timer); }, []);
   const hide = useCallback(() => setSplash(false), []);
+  // Which opening animation to play is decided once, as soon as saved settings are known:
+  // the full one until someone has signed in on this device, then just the dot.
+  const [splashMode, setSplashMode] = useState<'full' | 'ball' | null>(null);
+  useEffect(() => { if (prefsReady && !splashMode) setSplashMode(prefs.signedInBefore ? 'ball' : 'full'); }, [prefsReady, prefs.signedInBefore, splashMode]);
+  useEffect(() => { if (prefsReady && status === 'authenticated' && !prefs.signedInBefore) setPrefs({ signedInBefore: true }); }, [prefsReady, status, prefs.signedInBefore, setPrefs]);
   const ready = status !== 'loading' && prefsReady && libraryReady;
   return <View style={[styles.root, { backgroundColor: colors.surface }]}>
     <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
@@ -116,7 +118,7 @@ function RootNavigator() {
     </Stack>}
     {ready && <PushSetup />}
     {ready && <InviteClaimer />}
-    {splash && <Splash leaving={ready && !held} onGone={hide} />}
+    {splash && <Splash mode={splashMode} ready={ready} onGone={hide} />}
   </View>;
 }
 

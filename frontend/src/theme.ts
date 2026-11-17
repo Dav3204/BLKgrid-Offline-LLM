@@ -28,8 +28,10 @@ const dark = {
   shadow: "#000000",
   subtleBorder: "rgba(236,233,226,0.10)",
   backdrop: "rgba(0,0,0,0.5)",
-  orb: "#050505",
-  orbEdge: "rgba(236,233,226,0.24)",
+  // The BLKgrid dot's forest green, identical in light and dark.
+  forest: "#26683E",
+  onForest: "#F4F2EC",
+  forestSoft: "rgba(38,104,62,0.3)",
 
   brand: "#ECE9E2",
   onBrand: "#1A1B1D",
@@ -75,8 +77,10 @@ const light: typeof dark = {
   shadow: "#000000",
   subtleBorder: "rgba(31,32,34,0.09)",
   backdrop: "rgba(20,20,22,0.32)",
-  orb: "#0A0A0A",
-  orbEdge: "rgba(31,32,34,0.2)",
+  // The BLKgrid dot's forest green, identical in light and dark.
+  forest: "#26683E",
+  onForest: "#F4F2EC",
+  forestSoft: "rgba(38,104,62,0.3)",
 
   brand: "#232427",
   onBrand: "#F4F2EC",

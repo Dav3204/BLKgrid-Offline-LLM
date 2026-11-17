@@ -6,6 +6,7 @@ import { CloudModel } from '@/src/models';
 import { LocalModel, fileSize } from '@/src/local/types';
 import { Engine } from '@/src/state/prefs';
 import { Glass, Icon, Orb } from './ui';
+import { isFreeOfflineFile } from '@/src/recommend';
 import { tap } from '@/src/haptics';
 
 type Props = { label: string; top: number; cloud: CloudModel[]; local: LocalModel[]; selectedId: string; currentEngine: Engine | null; localOnly: boolean; premium: boolean; onUpgrade: () => void; disabled?: boolean; saving?: boolean; onSelect: (id: string, engine: Engine) => void; onAddKey: () => void; onImport: () => void };
@@ -47,7 +48,7 @@ export function ModelPill({ label, top, cloud, local, selectedId, currentEngine,
               {cloud.filter(m => !m.builtin).map(m => row(m.id, 'cloud', m.name, m.available ? m.description : m.unavailable_reason === 'Image storage unavailable' ? 'Image storage unavailable' : `Add your ${m.vendor} key`, m.available, true))}
               {premium ? action('models-manage-keys', 'Add an API key', onAddKey) : action('models-upgrade', 'Unlock every model with Premium', onUpgrade)}</>}
             <Text testID="local-section-title" style={s.section}>On this device</Text>
-            {local.map(m => row(m.id, 'on_device', m.name, `${fileSize(m.size)} · Offline`, true, true))}
+            {local.map(m => row(m.id, 'on_device', m.name, `${fileSize(m.size)} · Offline`, true, !isFreeOfflineFile(m.fileName)))}
             {action('picker-import-model', local.length ? 'Add another model' : 'Get an offline model', onImport)}
           </ScrollView>
         </Glass>

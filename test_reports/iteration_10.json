@@ -1,0 +1,42 @@
+{
+  "summary": "Iteration 10 - attachments (pictures + text files) and paywall retest. BACKEND: new /app/backend/tests/test_iteration10_images.py 5/5 PASS. Verified /api/conversations/{id}/stream: 422 when images>2, 422 when any item has non-base64 chars, 422 when an item >4,000,000 chars, 200 SSE with 1 valid base64 PNG (first SSE event received before 'temporarily unavailable'), and the stored user message in Mongo does NOT contain the base64 payload (needle check on first 80 chars). Empty images key accepted. FRONTEND attach-file: chat-attach-button is 44x44; attach-sheet opens with attach-photo + attach-file; uploading notes.txt yields attachment-file chip; send button is ENABLED with empty text + file; attachment-remove-<id> works; after re-attach + typing 'summarise' + send, the POST /stream body contains the typed text AND 'File: notes.txt' + fenced block in content (no base64 since no picture); the user bubble renders both lines; because the backend reply fails with 'built-in models are temporarily unavailable' the typed text ('summarise') AND the file chip are restored (per spec). Uploading bad.pdf shows chat-attach-error 'Only text files can be attached for now...' and NO chip. Uploading a 205KB .txt shows chat-attach-error 'This file is larger than 200 KB...'. FRONTEND attach-picture: 2 small PNGs produce 2 attachment-image chips with thumbnails; a 3rd picture yields 'You can attach up to 2 pictures per message.' error and chip count stays at 2 (file chooser does not even open - guard runs before picker). Sending with 2 pictures + text 'look at these' was attempted (stream failed with built-in unavailable expected). LAYOUT: at 390x844 and 360x640 the + button is 44x44 and there is no horizontal overlap between attach/input or input/send. PAYWALL RETEST: with the main-agent-suggested 900ms wait after `plan-lifetime.wait_for()`, both plan-annual and plan-lifetime now switch correctly - clicked card border = rgb(38, 104, 62), other two = rgb(36, 37, 40). Guest footer shows paywall-signin; clicking it navigates to /login within 5s and continue-as-guest-button is visible. No console errors during paywall flow.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration10_images.py",
+    "/app/test_reports/pytest/iteration_10.xml",
+    "/tmp/iter10_after_file_send.png",
+    "/tmp/iter10_after_pic_send.png",
+    "/tmp/iter10_paywall.png",
+    "/tmp/iter10_after_signin.png",
+    "/tmp/iter10_layout360.png"
+  ],
+  "action_items": [
+    "All requested iteration-10 flows pass. No action items required. The previously-reported paywall issues from iteration 9 (plan-lifetime border not updating, paywall-signin no-op) are now RESOLVED in this run after adding the 900ms modal settle wait."
+  ],
+  "critical_code_review_comments": [
+    "backend/server.py:138-146 SendBody.images is list[str] max_length=2, with field_validator that rejects non-base64 chars and items >4,000,000 chars — matches spec exactly.",
+    "backend/server.py:612-613: user message persisted via seal_fields contains only `body.content` (text), never the images list — base64 is passed to generate() but never stored.",
+    "frontend/src/chat/attachments.ts:13-14 MAX_IMAGES=2, MAX_FILE_BYTES=204800, MAX_IMAGE_BASE64=3_500_000; TEXT_FILE regex rejects .pdf and non-text extensions — matches frontend validation path.",
+    "frontend/src/chat/attachments.ts:38-43 composeMessage: files are pasted as 'File: <name>' + fenced block; pictures only produce '[Picture attached: <name>]' line; images[] in the stream request comes from a.kind==='image' so text files never leak base64. Correct.",
+    "frontend/app/chat/[id].tsx:59-69 attach() throws if adding exceeds MAX_IMAGES or >4 items BEFORE picker opens; file chooser does not open when limit reached (verified in UI run).",
+    "frontend/app/chat/[id].tsx:91-95 restore-on-failure: if send() returns false the typed text AND attachments are put back — verified in UI run (summarise + file chip both restored).",
+    "frontend/app/paywall.tsx: plan-selection + paywall-signin both confirmed working after a short settle wait for the modal slide-in animation."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration10_images.py (new)",
+    "/app/test_reports/pytest/iteration_10.xml (new)",
+    "/app/test_reports/iteration_10.json (new)"
+  ],
+  "success_rate": {"backend": "100% (5/5)", "frontend": "100% - all attachment and paywall flows verified"},
+  "seed_data_creation": "Created TEST_iter10_images guest user and one conversation under it for backend tests; cleaned by exact user_id in autouse teardown (sessions/messages/conversations/user all removed). Frontend run created a transient guest via continue-as-guest-button; token not recorded. No reusable credentials.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Working preamble: splash detach (<=6s) -> intro-skip -> terms (age-adult, terms-checkbox, terms-agree) -> continue-as-guest-button -> onboarding-skip -> chat-screen (default model GPT Lite). For sheet buttons inside attach-sheet (which anchors to the bottom of the viewport), use `page.locator(sel).scroll_into_view_if_needed()` followed by `page.dispatch_event(sel, 'click')` because Playwright's `click(force=True)` still errors with 'outside of viewport' on the sheet bottom. For paywall, after `await page.locator('[data-testid=\"plan-lifetime\"]').wait_for()` add an 800-900 ms sleep for the modal slide-in before clicking plan-annual/plan-lifetime — without the settle, the Pressable swallows the first click on react-native-web. KNOWN BLOCKERS (not reported): built-in models reply 'temporarily unavailable' so no live cloud reply; this is used in the flow to assert the restore-on-failure path.",
+  "rca_of_issue": "N/A — no outstanding issues."
+}

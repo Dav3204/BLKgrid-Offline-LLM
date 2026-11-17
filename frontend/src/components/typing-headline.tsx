@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { makeStyles, useTheme } from '@/src/theme';
 import { Orb } from './ui';
 
@@ -12,7 +12,7 @@ function Pixel({ index, size, color }: { index: number; size: number; color: str
   const seed = useMemo(() => ({ delay: Math.random() * 170, life: 170 + Math.random() * 230, dx: 0, dy: -Math.random() * size, peak: 0.45 + Math.random() * 0.55 }), [size]);
   const t = useSharedValue(0); const o = useSharedValue(0);
   useEffect(() => {
-    o.value = withDelay(seed.delay, withSequence(withTiming(seed.peak, { duration: 40 }), withTiming(0, { duration: seed.life })));
+    o.value = withSequence(withTiming(seed.peak, { duration: 1 }), withDelay(seed.delay, withTiming(0, { duration: seed.life })));
     t.value = withDelay(seed.delay, withTiming(1, { duration: seed.life + 40 }));
   }, [o, t, seed]);
   const style = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateX: t.value * seed.dx }, { translateY: t.value * seed.dy }] }));
@@ -21,7 +21,8 @@ function Pixel({ index, size, color }: { index: number; size: number; color: str
 
 function Char({ ch, gone, textStyle, fontSize, color }: { ch: string; gone: boolean; textStyle: object; fontSize: number; color: string }) {
   const o = useSharedValue(0);
-  useEffect(() => { o.value = withTiming(gone ? 0 : 1, { duration: gone ? 110 : 90 }); }, [gone, o]);
+  // A deleted letter vanishes at once; only its pixels linger.
+  useEffect(() => { if (gone) { cancelAnimation(o); o.value = 0; } else o.value = withTiming(1, { duration: 90 }); }, [gone, o]);
   const style = useAnimatedStyle(() => ({ opacity: o.value }));
   return <View>
     <Animated.Text style={[textStyle, style]}>{ch === ' ' ? '\u00A0' : ch}</Animated.Text>
@@ -50,8 +51,8 @@ export function TypingHeadline() {
   const size = { fontSize, lineHeight };
   const phrase = reduceMotion ? phrases[0] : phrases[state.index];
   const typed = reduceMotion ? phrase.length : state.typed; const keep = reduceMotion ? phrase.length : state.keep;
-  // The cursor is the BLKgrid circle; it sweeps back over the words as they dissolve.
-  const cursor = <View key="cursor" testID="login-cursor" style={[s.cursor, { height: lineHeight }]}><Orb size={Math.round(fontSize * 0.42)} pulse={!state.deleting} /></View>;
+  // The cursor is the BLKgrid dot, sitting on the baseline like a full stop; it sweeps back over the words as they dissolve.
+  const cursor = <View key="cursor" testID="login-cursor" style={[s.cursor, { height: lineHeight, paddingBottom: Math.round((lineHeight - fontSize) / 2 + fontSize * 0.2) }]}><Orb size={Math.round(fontSize * 0.3)} /></View>;
   return <View testID="login-title" accessible accessibilityRole="header" accessibilityLabel="A space for your thinking, your questions, your next idea, a fresh start." style={{ minHeight: lineHeight * 3 }}>
     <Text style={[s.title, size]}>A space for</Text>
     <View testID="login-rotating-text" style={s.line}>
@@ -60,4 +61,4 @@ export function TypingHeadline() {
     </View>
   </View>;
 }
-const useStyles = makeStyles(c => ({ title: { color: c.onSurface, fontWeight: '800', letterSpacing: -1.4 }, line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }, cursor: { justifyContent: 'center', marginLeft: 6 } }));
+const useStyles = makeStyles(c => ({ title: { color: c.onSurface, fontWeight: '800', letterSpacing: -1.4 }, line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }, cursor: { justifyContent: 'flex-end', marginLeft: 5 } }));

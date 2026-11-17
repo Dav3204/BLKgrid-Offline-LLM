@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, ViewProps, StyleProp, ViewStyle, ColorValue } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, View, ViewProps, StyleProp, ViewStyle, ColorValue } from 'react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { SymbolView } from 'expo-symbols';
 import { Stack } from 'expo-router';
@@ -24,9 +24,10 @@ export function Glass({ children, style, solid, ...props }: ViewProps & { solid?
   return <View style={[s.glass, { backgroundColor: solid ? colors.glassSolid : colors.glass }, style]} {...props}>{Platform.OS !== 'web' && <BlurView intensity={70} tint={scheme} style={StyleSheet.absoluteFill} />}{children}</View>;
 }
 
-// The BLKgrid circle. Pulses while a model is working.
+// The BLKgrid dot: one forest-green fabric texture, used everywhere the dot appears.
+// Pulses while a model is working.
+const orbImage = require('../../assets/images/orb.png');
 export function Orb({ size = 22, pulse = false, testID }: { size?: number; pulse?: boolean; testID?: string }) {
-  const { colors } = useTheme();
   const beat = useSharedValue(0);
   useEffect(() => {
     if (pulse) beat.value = withRepeat(withTiming(1, { duration: 720, easing: Easing.inOut(Easing.quad) }), -1, true);
@@ -34,7 +35,7 @@ export function Orb({ size = 22, pulse = false, testID }: { size?: number; pulse
     return () => cancelAnimation(beat);
   }, [pulse, beat]);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: 0.8 + beat.value * 0.28 }], opacity: 0.75 + beat.value * 0.25 }));
-  return <Animated.View testID={testID} accessibilityElementsHidden importantForAccessibility="no" style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.orb, borderWidth: Math.max(1, size / 48), borderColor: colors.orbEdge }, pulse && style]} />;
+  return <Animated.View testID={testID} accessibilityElementsHidden importantForAccessibility="no" style={[{ width: size, height: size }, pulse && style]}><Image source={orbImage} style={{ width: size, height: size, borderRadius: size / 2 }} /></Animated.View>;
 }
 
 export function IconButton({ testID, onPress, icon, sf, label, disabled, style, size, color }: { testID: string; onPress: () => void; icon: IconProps['name']; sf: string; label: string; disabled?: boolean; style?: StyleProp<ViewStyle>; size?: number; color?: ColorValue }) {

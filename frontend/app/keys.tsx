@@ -9,6 +9,7 @@ import { makeStyles, useTheme } from '@/src/theme';
 import { Icon, Notice, ScreenHeader, SectionLabel } from '@/src/components/ui';
 import { Sheet } from '@/src/components/sheet';
 import { usePlan } from '@/src/plan';
+import { CustomModels } from '@/src/components/custom-models';
 
 export default function CloudKeysScreen() {
   const s = useStyles(); const { colors } = useTheme(); const insets = useSafeAreaInsets(); const router = useRouter(); const qc = useQueryClient();
@@ -44,7 +45,8 @@ export default function CloudKeysScreen() {
         <SectionLabel testID="key-provider-heading">Connected providers</SectionLabel>
         {isLoading ? <ActivityIndicator testID="keys-loading" color={colors.brandPrimary} /> : loadError ? <><Notice testID="keys-load-error" text={loadError.message} error /><Pressable testID="keys-retry-button" style={s.secondary} onPress={() => refetch()}><Text style={s.linkText}>Try again</Text></Pressable></> : <View style={s.group}>{data?.map((row, index) => <Pressable key={row.provider} testID={`provider-key-${row.provider}`} style={[s.row, index > 0 && s.divider]} onPress={() => { setProvider(row.provider); setError(''); setNotice(''); setKey(''); setConfirmRemove(false); }}><View style={s.keyIcon}><Icon name={row.configured ? 'key-outline' : 'lock-closed-outline'} sf={row.configured ? 'key' : 'lock'} size={20} color={colors.secondaryText} /></View><View style={s.body}><Text style={s.providerName}>{row.label}</Text><Text style={s.providerModels}>{providerDetails[row.provider].models}</Text><Text testID={`key-status-${row.provider}`} style={s.keyStatus}>{row.configured ? `•••• ${row.last_four} · ${row.verified ? 'Key checked' : 'Saved, not checked'}` : 'No key · Models disabled'}</Text></View><Text style={s.actionText}>{row.configured ? 'Manage' : 'Add'}</Text></Pressable>)}</View>}
         {!!notice && <Notice testID="keys-success" text={notice} />}
-        <SectionLabel testID="keys-privacy-heading">Private by default</SectionLabel><Text testID="keys-privacy-note" style={s.privacy}>Your keys are encrypted and stored only on this phone, in its secure keystore. They are never saved on our servers. A key is sent, over an encrypted connection, only with a request to its own provider. Provider usage is billed to you by that provider. A successful key check doesn’t guarantee access to every model.</Text>
+        {!localOnly && premium && <CustomModels />}
+      <SectionLabel testID="keys-privacy-heading">Private by default</SectionLabel><Text testID="keys-privacy-note" style={s.privacy}>Your keys are encrypted and stored only on this phone, in its secure keystore. They are never saved on our servers. A key is sent, over an encrypted connection, only with a request to its own provider. Provider usage is billed to you by that provider. A successful key check doesn’t guarantee access to every model.</Text>
       </>}
       {!provider && !!error && <Notice testID="keys-screen-error" text={error} error />}
     </ScrollView>

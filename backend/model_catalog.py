@@ -10,6 +10,7 @@ MODELS = [
     dict(id="gemini-flash", name="Gemini Flash", vendor="Google", kind="chat", description="Fast answers with a fresh perspective", cloud_provider="gemini", cloud_model="gemini-3-flash-preview"),
     dict(id="claude-sonnet", name="Claude Sonnet 4.6", vendor="Anthropic", kind="chat", description="Clear writing and considered answers", cloud_provider="anthropic", cloud_model="claude-sonnet-4-6"),
     dict(id="sonar", name="Perplexity Sonar", vendor="Perplexity", kind="search", description="Search the web, with sources", cloud_provider="perplexity", cloud_model="sonar"),
+    dict(id="gpt-image", name="GPT Image", vendor="OpenAI", kind="image", description="Create and edit pictures", cloud_provider="openai", cloud_model="gpt-image-1"),
     dict(id="nano-banana", name="Nano Banana", vendor="Google", kind="image", description="Turn a thought into an image", cloud_provider="gemini", cloud_model="gemini-3.1-flash-image-preview"),
     dict(id="nano-banana-pro", name="Nano Banana Pro", vendor="Google", kind="image", description="Detailed images and visual exploration", cloud_provider="gemini", cloud_model="gemini-3-pro-image-preview"),
 ]
@@ -18,6 +19,9 @@ ALIASES = {"llama-3.2-1b": "gpt-5.4-mini", "phi-3-mini": "gpt-5.4", "gemma-2b": 
 
 
 def model_config(model_id: str) -> dict:
+    # A model the user set up themselves on their device (any OpenAI-compatible service).
+    if model_id.startswith("custom:") and len(model_id) <= 80:
+        return {"id": model_id, "name": "Custom model", "kind": "chat", "cloud_provider": "custom", "cloud_model": ""}
     cfg = MODEL_INDEX.get(ALIASES.get(model_id, model_id))
     if not cfg:
         raise HTTPException(400, "Choose a supported cloud model. Imported models run only on your device.")
@@ -26,7 +30,9 @@ def model_config(model_id: str) -> dict:
 
 def public_models(configured: set[str] | None = None, image_storage_ready: bool = True) -> list[dict]:
     configured = configured or set()
+    # OpenAI pictures are returned to the device, so they don't depend on image storage.
+    stored = lambda m: m['kind'] == 'image' and m['cloud_provider'] != 'openai'
     return [{**{k: v for k, v in m.items() if not k.startswith("cloud_")}, "on_device": False, 'key_provider': m['cloud_provider'],
-             "available": True if m.get('builtin') else m['cloud_provider'] in configured and (m['kind'] != 'image' or image_storage_ready),
-             "unavailable_reason": None if m.get('builtin') else "Add your API key" if m['cloud_provider'] not in configured else 'Image storage unavailable' if m['kind'] == 'image' and not image_storage_ready else None}
+             "available": True if m.get('builtin') else m['cloud_provider'] in configured and (not stored(m) or image_storage_ready),
+             "unavailable_reason": None if m.get('builtin') else "Add your API key" if m['cloud_provider'] not in configured else 'Image storage unavailable' if stored(m) and not image_storage_ready else None}
             for m in MODELS]

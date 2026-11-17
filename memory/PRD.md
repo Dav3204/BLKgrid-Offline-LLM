@@ -105,3 +105,29 @@ User asked: "Make it like ChatGPT's app and refine everything" plus: orb typing 
 - Invites: `POST /api/invite` (non-guest only) -> `INV-XXXXXXXXXX`, 5 uses; redeemed through `/api/plan/redeem`; link `blkgrid://invite/<code>` (`app/invite/[token].tsx` stores `prefs.pendingInvite`, claimed by `InviteClaimer` in _layout). app.json scheme is now `blkgrid`.
 - Splash: ripple rings + staggered name + tagline. Login headline cursor is the Orb; pixel dissolve stays in place.
 - STILL NOT BUILT (user asked 3x): hands-free voice mode (ChatGPT-style listening screen in dark gray/off-white, plus a Settings toggle for tap-to-listen dictation), image generation + image editing, audio generation. Blocked: Emergent key inactive (STT/TTS/image all need it; object storage 401). Build first when key works: integration_expert for OpenAI STT + TTS, expo-audio recording, `/voice` screen.
+
+## Forest-green dot, invite rules, free offline, custom models
+- Dot: `assets/images/orb.png` (dark forest green #153D24 woven-fabric texture, generated with PIL) used by `Orb` everywhere; icon.png / adaptive-icon / splash-image / favicon / BLKgrid.icon asset rebuilt from it. Theme tokens `forest`, `onForest`, `forestSoft` (same in light/dark) used on the paywall.
+- Splash (`src/components/splash.tsx`, every launch, SPLASH_MS 2500): name floats in -> dot drops, bounces once off the word -> lands and breaks the letters apart.
+- Login cursor dot sits on the baseline.
+- Purchases require Apple/Google sign-in (guests see sign-in button on paywall). Store itself still NOT connected (Emergent key inactive -> RevenueCat cannot be provisioned).
+- Invites: 4 uses; only accounts with `users.access_code` (unlocked by weekly code or invite) and non-guest can create (`/api/plan` -> `can_invite`); purchasers cannot. Settings row hidden otherwise.
+- Free plan offline: may download only `FREE_OFFLINE` (qwen-0.5b, llama-1b) and chat with them on the forced `saver` preset; no file import. Premium: full catalogue, import, tuning.
+- Custom models (Premium): `src/custom-models.ts` (device-encrypted), UI `src/components/custom-models.tsx` on /keys; id `custom:<id>`; backend `custom_events` (OpenAI-compatible, https + public-IP check) with `SendBody.custom` + `X-Provider-Key`.
+- Legal: company MEDIANstudios, app@median-studios.com, no state named. TERMS_VERSION 2026-06e.
+
+## PayPal + splash v3
+- PayPal (web + Android only, Lifetime $300 one-time): `backend/paypal.py` (Orders v2 via httpx; env PAYPAL_CLIENT_ID, PAYPAL_SECRET, optional PAYPAL_MODE=live, default sandbox). `/api/paypal/config|order|return|cancel`; server captures + verifies amount/currency, sets `users.lifetime` (premium, does NOT grant invites). Paywall button `paywall-paypal` shows when Lifetime selected, non-guest, not iOS, keys set. Keys requested from user via secrets card.
+- Splash: `mode` full (name + long dot fall + one bounce + fade) until `prefs.signedInBefore`, afterwards `ball` only. No letter explosion. Dot 42px, colour #26683E.
+- Login headline: deleted letters vanish instantly, pixels only.
+- Attachments (`src/chat/attachments.ts`, + button `chat-attach-button` in composer): pictures (expo-image-picker, base64, max 2, cloud chat models only, sent as `SendBody.images`, NOT stored; message text gets "[Picture attached: name]") and text files (<=200KB, pasted into the message; works offline). No PDFs/Word. Object storage still down so pictures are not kept in history.
+- RevenueCat STILL not provisioned (proxy says Emergent key inactive, re-checked repeatedly). Paywall message "Purchases aren't switched on yet" is the expected state until then.
+
+## Voice, read aloud, picture generation + editing (own OpenAI key, Premium only)
+User chose: build all three, powered by the user's OWN OpenAI key (not the Emergent key), subscribers only.
+- Backend `media.py`: `POST /api/voice/transcribe` (multipart `file`, form `premium`; gpt-4o-transcribe) and `POST /api/voice/speech` (`{text, voice: alloy|ash|coral|sage, premium}` -> mp3; gpt-4o-mini-tts). Both need bearer auth + Premium + `X-Provider-Key` (OpenAI). Nothing stored.
+- Pictures: catalogue model `gpt-image` (OpenAI gpt-image-1, kind image). `providers.openai_image_events` calls /images/generations, or /images/edits when `SendBody.images` is present. The picture is returned in the SSE `image` event as `{image_id: "device:<uuid>", data: <base64 jpeg>}` and is NOT stored on the server (managed object storage is still 401, and is no longer needed for this model; Nano Banana models still need it).
+- Frontend: `src/chat/device-images.ts` (AES-encrypted, native file in documents/pictures, web IndexedDB), `message.tsx` `DeviceImage` + Edit button (puts the picture in the composer as an attachment; next message edits it) + Read aloud button, `src/voice/speech.ts` (transcribe/speak with expo-audio), `src/voice/voice-mode.tsx` (full-screen voice conversation: permission explanation -> listening -> thinking -> speaking -> listening; pause detection from microphone level when hands-free is on), composer `chat-voice-button`, Settings > Voice (speaking voice, "Send when I stop talking"). prefs: `voice`, `handsFree`. app.json: expo-audio plugin + RECORD_AUDIO.
+- Voice mode uses the chat's current model for the answer (any model, including offline); only speech-to-text and text-to-speech use OpenAI.
+- NOT verified live: no real OpenAI key was available, so real transcription, speech and picture output are untested; gating, error paths and UI are tested. Microphone recording needs a real device/browser mic.
+- Device pictures do not sync to other devices and are not deleted with the conversation.

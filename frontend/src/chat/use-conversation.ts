@@ -7,10 +7,12 @@ import { Engine, usePrefs } from '@/src/state/prefs';
 import { useLibrary } from '@/src/local/library';
 import { ChatMessage, LocalConversation } from '@/src/local/types';
 import { localReply } from '@/src/local/runtime';
-import { engineParams } from '@/src/local/tuning';
+import { engineParams, presets } from '@/src/local/tuning';
 import { CloudModel, canonicalModel } from '@/src/models';
 import { getProviderKey } from '@/src/cloud-keys';
+import { readCustomModels } from '@/src/custom-models';
 import { API_URL } from '@/src/config';
+import { saveDeviceImage } from './device-images';
 
 // routeId 'new' is an unsaved chat: the conversation is created on first send.
 export function useConversation(routeId: string, premium = false) {
@@ -24,6 +26,8 @@ export function useConversation(routeId: string, premium = false) {
   const [modelSaving, setModelSaving] = useState(false); const [limitHit, setLimitHit] = useState(false);
   const premiumRef = useRef(premium); premiumRef.current = premium;
   const abort = useRef<AbortController | null>(null); const working = useRef(false);
+  // The text of the newest finished reply, for voice mode to speak.
+  const lastReply = useRef('');
   const { authFetch } = auth;
   const local = cid ? cid.startsWith('local-chat-') : prefs.engine === 'on_device' || auth.localOnly;
   // An unsaved chat follows the model chosen in the picker.
@@ -95,7 +99,7 @@ export function useConversation(routeId: string, premium = false) {
     } catch (e: any) { setError(e.message); return false; } finally { setModelSaving(false); }
   };
   // regenerate=true answers the last user message again instead of adding one.
-  const run = async (text: string, regenerate: boolean) => {
+  const run = async (text: string, regenerate: boolean, images: string[] = []) => {
     if (working.current || modelSaving || !loaded || !modelId) return false;
     const previous = messages.filter(m => !m.failed);
     const lastUser = previous.map(m => m.role).lastIndexOf('user');
@@ -106,7 +110,8 @@ export function useConversation(routeId: string, premium = false) {
     const assistant: ChatMessage = { id: `assistant-${Date.now()}`, role: 'assistant', content: '' };
     const next: ChatMessage[] = regenerate ? previous.slice(0, lastUser + 1) : [...previous, { id: `user-${Date.now()}`, role: 'user', content }];
     const nextTitle = title === 'New Chat' ? content.slice(0, 48) : title;
-    const tuning = prefs;
+    // Free plan: offline models run on a fixed low-power, slow setting.
+    const tuning = premium ? prefs : { ...prefs, ...presets.saver(prefs.memoryGb), focus: 0.95, repeatPenalty: 1.1, lockMemory: false };
     let accepted = false; let full = ''; let finalImage: string | null = null; let finalSources: string[] = [];
     const updateAssistant = (patch: Partial<ChatMessage>) => setMessages(current => current.map(m => m.id === assistant.id ? { ...m, ...patch } : m));
     const wasLocal = local; const model = modelId; let id = cidRef.current;
@@ -118,7 +123,7 @@ export function useConversation(routeId: string, premium = false) {
         if (!id) adopt(`local-chat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
         // localReply is the only inference path here; there is no cloud fallback.
         await saveLocal(id!, model, next, nextTitle); accepted = true; setTitle(nextTitle);
-        full = await localReply(file, next, prefs.systemPrompt, prefs.temperature, tuning, prefs.keepLoaded, token => { full += token; updateAssistant({ content: full }); }, controller.signal);
+        full = await localReply(file, next, prefs.systemPrompt, premium ? prefs.temperature : 0.7, tuning, premium && prefs.keepLoaded, token => { full += token; updateAssistant({ content: full }); }, controller.signal);
         updateAssistant({ content: full });
         await saveLocal(id!, model, [...next, { ...assistant, content: full }], nextTitle);
       } else {
@@ -129,8 +134,9 @@ export function useConversation(routeId: string, premium = false) {
         }
         // Your own key for this model's provider is read from this device and sent only with this request.
         const info = qc.getQueriesData<CloudModel[]>({ queryKey: ['models'] }).flatMap(([, list]) => list || []).find(m => m.id === model);
-        const ownKey = info && !info.builtin && auth.user ? await getProviderKey(auth.user.user_id, info.key_provider) : null;
-        const res = await streamFetch(`${API_URL}/api/conversations/${id}/stream`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}`, ...(ownKey && { 'X-Provider-Key': ownKey }) }, body: JSON.stringify({ content, model_id: model, engine: 'cloud', temperature: prefs.temperature, system_prompt: prefs.systemPrompt || null, regenerate, premium, history_limit: premium ? engineParams(tuning).history : 8 }), signal: controller.signal });
+        const own = model.startsWith('custom:') && auth.user ? (await readCustomModels(auth.user.user_id)).find(m => `custom:${m.id}` === model) : null;
+        const ownKey = own ? own.key : info && !info.builtin && auth.user ? await getProviderKey(auth.user.user_id, info.key_provider) : null;
+        const res = await streamFetch(`${API_URL}/api/conversations/${id}/stream`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}`, ...(ownKey && { 'X-Provider-Key': ownKey }) }, body: JSON.stringify({ content, model_id: model, engine: 'cloud', temperature: prefs.temperature, system_prompt: prefs.systemPrompt || null, regenerate, premium, ...(images.length > 0 && { images }), ...(own && { custom: { model: own.model, base_url: own.baseUrl } }), history_limit: premium ? engineParams(tuning).history : 8 }), signal: controller.signal });
         if (res.status === 401) { await auth.signOut(); throw new Error('Your session expired. Please sign in again.'); }
         if (res.status === 402) { setLimitHit(true); throw new Error('You’ve used today’s free messages.'); }
         if (!res.ok) { const data = await res.json().catch(() => ({})); throw new Error(typeof data.detail === 'string' ? data.detail : 'Could not send this message.'); }
@@ -142,7 +148,11 @@ export function useConversation(routeId: string, premium = false) {
           if (!dataLine) return; const data = JSON.parse(dataLine);
           if (event === 'error') throw new Error(data.message || 'Generation failed.');
           if (event === 'delta') { full += data.content; updateAssistant({ content: full }); }
-          if (event === 'image') { finalImage = data.image_id; updateAssistant({ image_id: finalImage }); }
+          if (event === 'image') {
+            // A picture made with the user's own OpenAI key arrives here and is kept on this device only.
+            if (data.data) saveDeviceImage(data.image_id, data.data).catch(() => {});
+            finalImage = data.image_id; updateAssistant({ image_id: finalImage });
+          }
           if (event === 'sources') { finalSources = data.citations || []; updateAssistant({ citations: finalSources }); }
           if (event === 'done') { finished = true; full = data.content; finalImage = data.image_id; finalSources = data.citations || []; updateAssistant({ content: full, image_id: finalImage, citations: finalSources }); }
         };
@@ -152,7 +162,7 @@ export function useConversation(routeId: string, premium = false) {
           if (!finished) throw new Error('The connection ended before the reply finished.');
         } finally { reader.releaseLock(); }
       }
-      return true;
+      lastReply.current = full; return true;
     } catch (e: any) {
       const stopped = controller.signal.aborted;
       if (!stopped && !wasLocal && accepted && away.current && id && await recover(id, next.length, controller.signal)) return true;
@@ -162,5 +172,5 @@ export function useConversation(routeId: string, premium = false) {
       return false;
     } finally { working.current = false; setStreaming(false); abort.current = null; if (!wasLocal) { void qc.invalidateQueries({ queryKey: ['conversations'] }); void qc.invalidateQueries({ queryKey: ['plan'] }); } }
   };
-  return { limitHit, clearLimit, cid, local, messages, title, modelId, changeModel, modelSaving, loading, streaming, error, setError, loaded, send: (text: string) => run(text, false), regenerate: () => run('', true), stop: () => abort.current?.abort(), retryLoad: () => setReload(n => n + 1) };
+  return { lastReply, limitHit, clearLimit, cid, local, messages, title, modelId, changeModel, modelSaving, loading, streaming, error, setError, loaded, send: (text: string, images?: string[]) => run(text, false, images), regenerate: () => run('', true), stop: () => abort.current?.abort(), retryLoad: () => setReload(n => n + 1) };
 }

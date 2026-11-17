@@ -10,12 +10,14 @@ import { useLibrary } from '@/src/local/library';
 import { fileSize } from '@/src/local/types';
 import { CONTEXT_SIZES, MAX_THREADS, MEMORY_TIERS, REPLY_LENGTHS, detectedMemoryGb, engineParams, maxContextFor, presets } from '@/src/local/tuning';
 import { removeAllProviderKeys } from '@/src/cloud-keys';
+import { writeCustomModels } from '@/src/custom-models';
 import { Icon, Notice, ScreenHeader, SectionLabel } from '@/src/components/ui';
 import { Segments } from '@/src/components/segments';
 import { Sheet } from '@/src/components/sheet';
 import { enablePush } from '@/src/push';
 import { usePlan } from '@/src/plan';
 import { tap } from '@/src/haptics';
+import { VOICES } from '@/src/voice/speech';
 
 const TunedSlider = Slider as unknown as React.ComponentType<Record<string, unknown>>;
 const appearances: Prefs['appearance'][] = ['system', 'dark', 'light'];
@@ -24,16 +26,16 @@ export default function SettingsScreen() {
   const s = useStyles(); const { colors } = useTheme(); const insets = useSafeAreaInsets(); const router = useRouter();
   const { user, signOut, localOnly, useOffline: switchOffline, authFetch } = useAuth(); const [pushNote, setPushNote] = useState(''); const { prefs, setPrefs } = usePrefs(); const library = useLibrary();
   const [sheet, setSheet] = useState<'signout' | 'instructions' | 'clear' | null>(null); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [draft, setDraft] = useState(prefs.systemPrompt);
-  const engine = engineParams(prefs); const memory = prefs.memoryGb || 8; const detected = detectedMemoryGb(); const { premium, credits } = usePlan();
+  const engine = engineParams(prefs); const memory = prefs.memoryGb || 8; const detected = detectedMemoryGb(); const { premium, credits, canInvite } = usePlan();
   const locked = (testID: string, label: string, value: string, first = false) => <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`${label}: ${value}. Premium feature`} style={({ pressed }) => [s.row, !first && s.divider, pressed && s.pressed]} onPress={() => router.push('/paywall')}><Text style={s.rowLabel}>{label}</Text><Text style={s.value}>{value}</Text><Icon name="lock-closed-outline" sf="lock" size={14} color={colors.muted} /></Pressable>;
   const goBack = () => router.canGoBack() ? router.back() : router.replace('/chat/new');
-  const exit = async () => { setBusy(true); try { if (user && !localOnly) await removeAllProviderKeys(user.user_id); await signOut(); } catch { setError('Could not sign out. Please try again.'); } finally { setBusy(false); setSheet(null); } };
+  const exit = async () => { setBusy(true); try { if (user && !localOnly) { await removeAllProviderKeys(user.user_id); await writeCustomModels(user.user_id, []).catch(() => {}); } await signOut(); } catch { setError('Could not sign out. Please try again.'); } finally { setBusy(false); setSheet(null); } };
   const clearChats = async () => { setBusy(true); try { for (const chat of [...library.chats]) await library.removeChat(chat.id); } catch { setError('Could not delete every chat. Please try again.'); } finally { setBusy(false); setSheet(null); } };
   const link = (testID: string, label: string, value: string, onPress: () => void, first = false) => <Pressable testID={testID} accessibilityRole="button" style={({ pressed }) => [s.row, !first && s.divider, pressed && s.pressed]} onPress={onPress}><Text style={s.rowLabel}>{label}</Text><Text testID={`${testID}-value`} style={s.value} numberOfLines={1}>{value}</Text><Icon name="chevron-forward" sf="chevron.right" size={13} color={colors.muted} /></Pressable>;
   const webSwitch = Platform.OS === 'web' ? { activeThumbColor: colors.onInk, activeTrackColor: colors.ink } as object : {};
   // The switch sits in its own fixed box so a long label wraps beside it instead of pushing it out of the row.
   const switchRow = (testID: string, label: string, value: boolean, onChange: (value: boolean) => void, first = false) => <View style={[s.row, s.toggleRow, !first && s.divider]}><Text style={s.rowLabel}>{label}</Text><View style={s.switchBox}><Switch testID={testID} accessibilityLabel={label} value={value} onValueChange={next => { onChange(next); tap(); }} trackColor={{ false: colors.surfaceTertiary, true: colors.ink }} thumbColor={value ? colors.onInk : colors.secondaryText} ios_backgroundColor={colors.surfaceTertiary} {...webSwitch} /></View></View>;
-  const toggle = (testID: string, label: string, key: 'haptics' | 'suggestions' | 'backgroundRun' | 'keepLoaded' | 'lockMemory', first = false) => switchRow(testID, label, prefs[key], value => setPrefs({ [key]: value }), first);
+  const toggle = (testID: string, label: string, key: 'haptics' | 'suggestions' | 'backgroundRun' | 'keepLoaded' | 'lockMemory' | 'handsFree', first = false) => switchRow(testID, label, prefs[key], value => setPrefs({ [key]: value }), first);
   const setNotifications = async (on: boolean) => {
     setPushNote('');
     if (!on) { setPrefs({ notifications: false }); return; }
@@ -72,6 +74,12 @@ export default function SettingsScreen() {
       </View>
       <Text testID="answers-help" style={s.caption}>{premium ? `Creativity applies to on-device, Claude, Gemini and Perplexity models; OpenAI models set their own. Faster keeps less of the conversation in mind (${engine.history} messages).` : 'The Free plan uses fixed settings. Premium unlocks these controls.'}</Text>
 
+      {!localOnly && <><SectionLabel testID="voice-section">Voice</SectionLabel><View style={s.group}>
+        <View style={s.stack}><Text style={s.rowLabel}>Speaking voice</Text><Segments testID="voice-segments" values={['Alloy', 'Ash', 'Coral', 'Sage']} index={VOICES.indexOf(prefs.voice)} onChange={n => setPrefs({ voice: VOICES[n] })} /></View>
+        {toggle('hands-free-switch', 'Send when I stop talking', 'handsFree')}
+      </View>
+      <Text testID="voice-help" style={s.caption}>Voice conversations and Read aloud are part of Premium and run on your own OpenAI API key, which OpenAI bills you for. Recordings are turned into text and are not saved. The voice is AI-generated.</Text></>}
+
       <SectionLabel testID="engine-section">On-device engine</SectionLabel>
       {!premium ? <><View style={s.group}>
         {locked('cpu-locked', 'CPU power', 'Standard', true)}{locked('performance-locked', 'Performance', 'Standard')}{locked('memory-locked', 'Phone memory and model size', 'Standard')}{locked('context-locked', 'Conversation memory', 'Standard')}{locked('background-locked', 'Run in background', 'Off')}
@@ -99,7 +107,7 @@ export default function SettingsScreen() {
         {link('settings-cloud-keys-button', 'Cloud API keys', '', () => router.push('/keys'), true)}
         {link('settings-model-button', 'Offline models', library.models.length ? `${library.models.length} · ${fileSize(library.models.reduce((sum, m) => sum + m.size, 0))}` : 'None', () => router.push('/library'))}
         {link('settings-find-model', 'Find my model', '', () => router.push('/onboarding'))}
-        {link('settings-invite', 'Invite a friend', '', () => router.push('/invite'))}
+        {canInvite && link('settings-invite', 'Invite a friend', '', () => router.push('/invite'))}
         {link('settings-import', 'Import chats', 'ChatGPT, Claude, Gemini, Grok', () => router.push('/import'))}
         {link('settings-data', 'Your data and export', '', () => router.push('/data'))}
         {link('settings-clear-local', 'Delete on-device chats', String(library.chats.length), () => library.chats.length && setSheet('clear'))}

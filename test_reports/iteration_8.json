@@ -1,0 +1,38 @@
+{
+  "summary": "Iteration 8 — invite gating by access_code (limit=4), custom OpenAI-compatible models, legal rebrand. BACKEND pytest (new /app/backend/tests/test_iteration8_invites_custom.py): 15/15 PASS. Verified: /api/invite 403 for guest, 403 for non-guest without access_code, 200 for non-guest WITH access_code with limit=4; 4 distinct redemptions succeed, 5th rejected 400; /api/plan can_invite is false for guest-with-code AND non-guest-without-code, true only for non-guest-with-code. Custom-model stream: 422 on empty model, 403 free, 400 premium w/o custom body, 403 premium w/o X-Provider-Key, SSE 'error' event (no assistant stored) for http://, https://127.0.0.1, https://localhost, https://169.254.169.254, and for a public https URL that isn't an LLM API (https://example.com/v1). Legal content on /legal/{terms,privacy,cookies,billing,children} contains 'MEDIANstudios' and 'app@median-studios.com' and NO occurrences of 'Missouri', 'MEDIANStudos' or 'davoshchep'. Splash: splash-screen + splash-name + splash-dot rendered on first load and splash-screen detached after ~3.62s (within ~4s budget). UI guest/premium flows (paywall-signin, library catalogue, keys custom-models) could NOT be driven in this iteration because the intro carousel (intro-screen) sits before the terms gate and my test did not advance through it; reported as a retest gap, not a defect — testIDs and code-level wiring were reviewed and look correct (paywall shows paywall-signin-note + paywall-signin for guest, hides paywall-subscribe; library hides import-model-button for free + shows premium notice; keys imports CustomModels and renders 'Other models' with custom-models/custom-model-add/custom-model-sheet). No console/page errors observed beyond known external blockers (RevenueCat unavailable; expo-notifications web).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration8_invites_custom.py",
+    "/app/test_reports/pytest/iteration_8.xml",
+    "/app/test_reports/screenshots/iter8_01_login.jpeg"
+  ],
+  "action_items": [
+    "Re-run UI verification after the intro carousel step (3 intro-continue taps or intro-skip) to confirm: paywall-guest shows paywall-signin-note + paywall-signin and hides paywall-subscribe; library for FREE shows only two catalogue cards (qwen-0.5b, llama-1b) and no import-model-button; after redeeming 320FREE as guest the library gains import-model-button and the full 11-model catalogue; settings as guest never shows settings-invite even after access code; keys 'Other models' add → validate empty / http:// / https:// save → confirms no plain 'sk-test-12345678' in localStorage → appears in chat-model-picker, selection + send produces provider error notice; remove removes it.",
+    "Consider: /api/plan/redeem uses WEEK_CODE/invite tokens via the same path; the rate-limit counter increments on every attempt including success (existing low-priority note from iteration 7, still present)."
+  ],
+  "critical_code_review_comments": [
+    "backend/providers.py:check_public_https() correctly rejects non-https, loopback and link-local addresses and surfaces a readable 'https/public address' ValueError that the SSE pipeline forwards as an 'error' event — assistant message is NOT stored because the lease path aborts before generate() commits.",
+    "backend/server.py:/api/invite now hard-caps INVITE_USES=4 (down from 5 in iteration 7) and gates on auth_provider != 'guest' AND user.access_code=True, matching the spec; GET /api/plan exposes can_invite accordingly.",
+    "backend/server.py:/conversations/{id}/stream validates CustomModel via pydantic (422 on empty model) before auth-gating, which is the standard FastAPI behaviour.",
+    "frontend/src/terms.ts current source has COMPANY='MEDIANstudios' and CONTACT_EMAIL='app@median-studios.com' and no Missouri references anywhere; only stale .metro-cache contains old strings (benign — not served).",
+    "frontend/app/paywall.tsx: for guest, only paywall-signin-note + paywall-signin are rendered (paywall-subscribe guard: `{guest ? … : <Pressable testID='paywall-subscribe'>}`), matches spec.",
+    "frontend/src/components/custom-models.tsx: encryption is applied through writeCustomModels; verifying no plain key in localStorage is included in the retest action item."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration8_invites_custom.py (new)",
+    "/app/test_reports/pytest/iteration_8.xml (new)",
+    "/app/test_reports/iteration_8.json (new)"
+  ],
+  "success_rate": {"backend": "100% (15/15)", "frontend": "partial — splash + legal verified; paywall/library/keys/settings UI flows deferred to retest"},
+  "seed_data_creation": "Created TEST_iter8_* guest users, their sessions, invites, custom conversations and messages; all cleaned by exact IDs via session-scoped Mongo teardown fixture (no reusable credentials).",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "ROUTING ORDER on fresh storage: splash (~2s) → intro-screen (3 intro-continue taps OR tap intro-skip) → terms-screen (age-adult + terms-checkbox + terms-agree) → login (continue-as-guest-button). Previous iteration tests that skipped intro were relying on terms-screen already being behind it; the intro now appears on every truly-fresh localStorage. To verify the guest paywall footer, use: click paywall-code-toggle, fill paywall-code-input with '320FREE', apply, then navigate to /settings and assert no settings-invite row exists (invite is only shown to non-guest with access_code). For custom-models in /keys, guard: user must be premium — redeeming 320FREE as guest flips subscription state locally (viaCode=true) and gates render CustomModels. ACCESS_CODE_START is 2026-11-16 UTC; 320FREE is still the live weekly code. External blockers unchanged: Emergent key inactive, RevenueCat offerings missing, object storage 401, llama.rn unavailable on web.",
+  "rca_of_issue": "N/A — no defects discovered in backend. The one UI gap (paywall-guest / library / keys flows not driven in this run) is purely a test-script navigation miss (intro carousel), not an app defect."
+}

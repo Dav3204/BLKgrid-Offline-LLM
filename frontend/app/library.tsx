@@ -11,7 +11,7 @@ import { useLibrary } from '@/src/local/library';
 import { importModelFile, deleteModelFile } from '@/src/local/model-files';
 import { LocalModel, fileSize } from '@/src/local/types';
 import { offlineAvailable, offlineUnavailableReason } from '@/src/local/runtime';
-import { catalogue } from '@/src/recommend';
+import { FREE_OFFLINE, catalogue } from '@/src/recommend';
 import { ModelDownload } from '@/src/components/model-download';
 import { usePlan } from '@/src/plan';
 import { tap, tapSuccess } from '@/src/haptics';
@@ -45,15 +45,15 @@ export default function LibraryScreen() {
     <ScreenHeader testID="library" title="Offline models" onBack={goBack} top={insets.top} />
     <ScrollView testID="models-screen" contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 40 }]} showsVerticalScrollIndicator={false}>
       <Text style={s.title}>Run AI on{ '\n' }your phone.</Text><Text testID="models-subtitle" style={s.subtitle}>Download a model once, then chat with no internet.</Text>
-      <Pressable testID="import-model-button" accessibilityRole="button" disabled={busy || !library.ready} onPress={pick} style={({ pressed }) => [s.import, pressed && s.pressed]}>{busy ? <ActivityIndicator color={colors.onInk} /> : <Icon name="folder-open-outline" sf="folder.badge.plus" size={20} color={colors.onInk} />}<Text style={s.importText}>{busy ? 'Importing…' : 'Import a file I already have'}</Text></Pressable>
-      {!premium && <Pressable testID="library-premium-notice" accessibilityRole="button" onPress={() => router.push('/paywall')}><Notice testID="library-premium-text" text="Chatting with offline models is part of Premium. Tap to see plans." /></Pressable>}
+      {premium && <Pressable testID="import-model-button" accessibilityRole="button" disabled={busy || !library.ready} onPress={pick} style={({ pressed }) => [s.import, pressed && s.pressed]}>{busy ? <ActivityIndicator color={colors.onInk} /> : <Icon name="folder-open-outline" sf="folder.badge.plus" size={20} color={colors.onInk} />}<Text style={s.importText}>{busy ? 'Importing…' : 'Import a file I already have'}</Text></Pressable>}
+      {!premium && <Pressable testID="library-premium-notice" accessibilityRole="button" onPress={() => router.push('/paywall')}><Notice testID="library-premium-text" text="The Free plan includes the two small models below, at reduced speed. Premium adds larger models, full speed and importing your own files. Tap to see plans." /></Pressable>}
       {message ? <Notice testID="model-feedback" text={message} error={failed} /> : null}
       {!offlineAvailable && <Notice testID="offline-runtime-notice" text={offlineUnavailableReason} />}
       {library.models.length > 0 && <SectionLabel testID="local-section-title">Your models</SectionLabel>}
       {library.models.map(model => <Glass key={model.id} style={s.localRow}><Pressable testID={`local-model-${model.id}`} accessibilityRole="radio" accessibilityState={{ checked: prefs.modelId === model.id }} style={s.localSelect} onPress={() => { tap(); setPrefs({ modelId: model.id, engine: 'on_device' }); report(`${model.name} selected for new chats.`); }}><View style={s.flex}><Text testID={`local-model-name-${model.id}`} style={s.name} numberOfLines={2}>{model.name}</Text><Text style={s.meta}>{fileSize(model.size)} · On this device</Text></View>{prefs.modelId === model.id && <Icon name="checkmark" sf="checkmark" size={18} />}</Pressable><IconButton testID={`manage-model-${model.id}`} icon="ellipsis-horizontal" sf="ellipsis" label={`Manage ${model.name}`} size={19} onPress={() => { setEditing(model); setName(model.name); setConfirmDelete(false); }} /></Glass>)}
       <SectionLabel testID="download-section">Download a model</SectionLabel>
       <Text testID="library-memory-note" style={s.help}>Showing what fits a phone with {prefs.memoryGb >= 16 ? '14 GB or more' : `${prefs.memoryGb || 8} GB`} of memory. Change this in Settings under On-device engine.</Text>
-      {[...(pick_ ? [pick_] : []), ...Object.values(catalogue).filter(item => item.id !== pick_?.id)].map(item => <Glass key={item.id} testID={item.id === pick_?.id ? 'recommended-card' : `catalogue-card-${item.id}`} style={s.card}>
+      {[...(pick_ ? [pick_] : []), ...Object.values(catalogue).filter(item => item.id !== pick_?.id)].filter(item => premium || FREE_OFFLINE.includes(item.id)).map(item => <Glass key={item.id} testID={item.id === pick_?.id ? 'recommended-card' : `catalogue-card-${item.id}`} style={s.card}>
         {item.id === pick_?.id && <Text testID="recommended-section" style={s.tag}>Recommended for you</Text>}
         <Text style={s.name}>{item.name}</Text><Text style={s.meta}>{item.size} · {item.maker} · For {item.ram}</Text><Text style={s.cardBody}>{item.good}</Text>
         {item.minGb > (prefs.memoryGb || 8) && <Text testID={`too-large-${item.id}`} style={s.warn}>Likely too large for this phone’s memory. It may be very slow or close the app.</Text>}

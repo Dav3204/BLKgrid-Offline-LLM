@@ -9,7 +9,7 @@ import { secureStorage } from './vault';
 export type Provider = 'openai' | 'anthropic' | 'gemini' | 'perplexity';
 export type ProviderKeyStatus = { provider: Provider; label: string; configured: boolean; verified: boolean; last_four: string | null; updated_at: string | null };
 export const providerDetails: Record<Provider, { label: string; models: string }> = {
-  openai: { label: 'OpenAI', models: 'GPT text models' },
+  openai: { label: 'OpenAI', models: 'GPT text models, pictures and voice' },
   anthropic: { label: 'Anthropic', models: 'Claude text models' },
   gemini: { label: 'Google Gemini', models: 'Gemini text & image models' },
   perplexity: { label: 'Perplexity', models: 'Sonar web search' },

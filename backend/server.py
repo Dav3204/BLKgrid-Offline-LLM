@@ -1,4 +1,5 @@
 import asyncio
+import re
 import secrets
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
@@ -26,9 +27,11 @@ from starlette.middleware.cors import CORSMiddleware
 load_dotenv(Path(__file__).parent / ".env")
 from model_catalog import model_config, public_models
 from object_storage import get_object, init_storage, is_storage_ready
-from providers import image_events, sonar_events, sse, text_events
+from providers import custom_events, image_events, openai_image_events, sonar_events, sse, text_events
 from provider_keys import PROVIDERS, provided_key, register_key_routes
 from push import register_push_routes, safe_push
+from paypal import register_paypal_routes
+from media import register_media_routes
 from vault import CONV_FIELDS, MSG_FIELDS, seal, seal_fields, unseal_fields
 
 logging.basicConfig(level=logging.INFO)
@@ -118,6 +121,11 @@ class ModelChoiceBody(BaseModel):
     model_id: str = Field(min_length=1, max_length=150)
 
 
+class CustomModel(BaseModel):
+    model: str = Field(min_length=1, max_length=120)
+    base_url: str = Field(min_length=10, max_length=300)
+
+
 class SendBody(BaseModel):
     content: str = Field(min_length=1, max_length=12000)
     model_id: Optional[str] = None
@@ -126,6 +134,17 @@ class SendBody(BaseModel):
     system_prompt: Optional[str] = Field(default=None, max_length=4000)
     # Answer the latest user message again instead of adding a new one.
     regenerate: bool = False
+    custom: Optional[CustomModel] = None
+    # Up to two pictures (base64 JPEG) for the model to look at with this message. Not stored.
+    images: list[str] = Field(default_factory=list, max_length=2)
+
+    @field_validator("images")
+    @classmethod
+    def check_images(cls, value):
+        for item in value:
+            if len(item) > 4_000_000 or not re.fullmatch(r"[A-Za-z0-9+/=]+", item):
+                raise ValueError("Pictures must be smaller.")
+        return value
     # Reported by the app from the store entitlement; lifts the daily free allowance.
     premium: bool = False
     history_limit: int = Field(default=20, ge=4, le=40)
@@ -322,12 +341,16 @@ async def generate(conv_id, user_id, cfg, body, api_key):
         history = await db.messages.find({"conversation_id": conv_id}, {"_id": 0}).sort("created_at", -1).to_list(body.history_limit)
         history = [unseal_fields(m, MSG_FIELDS) for m in reversed(history)]
         system = (body.system_prompt or "You are a helpful AI assistant. Be clear, thoughtful and factual. You are running in the cloud, not on the user's device.") + GUARD
-        if cfg["kind"] == "image":
+        if cfg["kind"] == "image" and cfg["cloud_provider"] == "openai":
+            events = openai_image_events(body.content, api_key, body.images)
+        elif cfg["kind"] == "image":
             events = image_events(cfg, body.content, conv_id, user_id, db, api_key)
+        elif cfg["cloud_provider"] == "custom":
+            events = custom_events(body.custom, history, system, body.temperature, api_key, body.images)
         elif cfg["kind"] == "search":
             events = sonar_events(history, system, body.temperature, api_key)
         else:
-            events = text_events(cfg, history, system, body.temperature, conv_id, api_key)
+            events = text_events(cfg, history, system, body.temperature, conv_id, api_key, body.images)
         async with asyncio.timeout(270):
             async for event, data in events:
                 if event == "delta":
@@ -387,14 +410,14 @@ async def plan(authorization: Optional[str] = Header(None)):
     user = await get_current_user(authorization)
     used = await used_today(user["user_id"])
     midnight = (datetime.now(timezone.utc) + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-    return {"access_code": bool(user.get("access_code")), "free_limit": FREE_DAILY_MESSAGES, "used": used, "remaining": max(0, FREE_DAILY_MESSAGES - used), "resets_at": midnight.isoformat()}
+    return {"lifetime": bool(user.get("lifetime")), "access_code": bool(user.get("access_code")), "can_invite": bool(user.get("access_code")) and user.get("auth_provider") != "guest", "free_limit": FREE_DAILY_MESSAGES, "used": used, "remaining": max(0, FREE_DAILY_MESSAGES - used), "resets_at": midnight.isoformat()}
 
 
 # Four access codes take turns, one per week (Monday 00:00 UTC), then repeat.
 # Only slow hashes are kept here; the codes themselves are stored nowhere.
 ACCESS_CODE_HASHES = ['37c078b7038a0597d63776bc1fcc677a4c5732b4b394856c3141bf4a0e7b2c1d', '3a732fd08a69257b2e3739d0259101aa4d0214c1a53e9745980ed5c1ba1b3390', '98b96093c2e9b265026eeed81f60d39da4c79b4cff49dcdb13510de1e1680b61', '82dcf486c954bb7d27add3aea99869d44d8cdaf35fa2620d6c6814b0f65d3fcb']
 ACCESS_CODE_START = datetime(2026, 11, 16, tzinfo=timezone.utc)
-INVITE_USES = 5
+INVITE_USES = 4
 
 
 def weekly_hash():
@@ -434,6 +457,9 @@ async def create_invite(authorization: Optional[str] = Header(None)):
     user = await get_current_user(authorization)
     if user.get("auth_provider") == "guest":
         raise HTTPException(403, "Sign in with Apple or Google to invite friends.")
+    # Only people who were let in by a code or an invite can pass invites on; buying Premium does not grant them.
+    if not user.get("access_code"):
+        raise HTTPException(403, "Invites are only available to people who were invited.")
     invite = await db.invites.find_one({"creator": user["user_id"]}, {"_id": 0})
     if not invite:
         invite = {"token": "INV-" + secrets.token_hex(5).upper(), "creator": user["user_id"], "uses": 0, "used_by": [], "created_at": now()}
@@ -549,7 +575,7 @@ async def stream(conv_id: str, body: SendBody, authorization: Optional[str] = He
     if body.engine == "on_device":
         raise HTTPException(400, "Offline messages never go to a cloud service.")
     cfg = model_config(body.model_id or conv["model_id"])
-    body.premium = body.premium or bool(user.get("access_code"))
+    body.premium = body.premium or bool(user.get("access_code") or user.get("lifetime"))
     if cfg.get("builtin"):
         api_key = os.environ.get("EMERGENT_LLM_KEY")
         if not api_key:
@@ -559,8 +585,17 @@ async def stream(conv_id: str, body: SendBody, authorization: Optional[str] = He
     else:
         if not body.premium:
             raise HTTPException(403, "Using your own API keys is part of Premium.")
-        api_key = provided_key(cfg['cloud_provider'], x_provider_key)
-    if cfg['kind'] == 'image':
+        if cfg['cloud_provider'] == 'custom':
+            if not body.custom:
+                raise HTTPException(400, "This custom model isn't set up on this device. Add it again in API keys.")
+            key = (x_provider_key or '').strip()
+            if len(key) < 8 or not key.isascii() or any(c.isspace() for c in key):
+                raise HTTPException(403, "Add the API key for your custom model in API keys.")
+            api_key = key
+        else:
+            api_key = provided_key(cfg['cloud_provider'], x_provider_key)
+    # OpenAI pictures go straight back to the device; only the other image models keep theirs in storage.
+    if cfg['kind'] == 'image' and cfg['cloud_provider'] != 'openai':
         try:
             await init_storage()
         except Exception as exc:
@@ -606,6 +641,7 @@ async def startup_tasks():
     await db.key_attempts.create_index([('user_id', 1), ('period', 1)], unique=True)
     await db.key_attempts.create_index('expires_at', expireAfterSeconds=0)
     await db.code_attempts.create_index('expires_at', expireAfterSeconds=0)
+    await db.paypal_orders.create_index('order_id', unique=True)
     await db.usage.create_index([('user_id', 1), ('day', 1)], unique=True)
     # API keys are no longer kept on the server: remove any saved earlier.
     await db.provider_keys.drop()
@@ -635,5 +671,7 @@ async def shutdown():
 
 register_key_routes(api, db, get_current_user)
 register_push_routes(api, get_current_user)
+register_paypal_routes(api, db, get_current_user)
+register_media_routes(api, get_current_user)
 app.include_router(api)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
