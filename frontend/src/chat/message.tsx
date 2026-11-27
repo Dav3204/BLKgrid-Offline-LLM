@@ -10,6 +10,7 @@ import { Icon, IconButton, Orb } from '@/src/components/ui';
 import { Markdown } from '@/src/components/markdown';
 import { tap } from '@/src/haptics';
 import { deviceImageBase64, isDeviceImage, pictureUri } from './device-images';
+import { CONTACT_EMAIL } from '@/src/terms';
 
 function GeneratedImage({ id }: { id: string }) {
   const { token, authFetch } = useAuth(); const [uri, setUri] = useState<string | null>(null); const [error, setError] = useState(false); const [attempt, setAttempt] = useState(0); const s = useStyles();
@@ -51,6 +52,7 @@ export function MessageRow({ message, working, textSize, onRegenerate, onEditIma
     {!working && !!message.content && <View style={s.actions}>
       <IconButton testID={`copy-message-${message.id}`} icon={copied ? 'checkmark' : 'copy-outline'} sf={copied ? 'checkmark' : 'doc.on.doc'} label={copied ? 'Copied' : 'Copy reply'} size={17} color={colors.secondaryText} onPress={copy} />
       {onSpeak && <IconButton testID={`speak-message-${message.id}`} icon={speaking ? 'stop-circle-outline' : 'volume-medium-outline'} sf={speaking ? 'stop.circle' : 'speaker.wave.2'} label={speaking ? 'Stop reading' : 'Read aloud'} size={17} color={speaking ? colors.onSurface : colors.secondaryText} onPress={() => onSpeak(message)} />}
+      <IconButton testID={`report-message-${message.id}`} icon="flag-outline" sf="flag" label="Report this answer" size={17} color={colors.secondaryText} onPress={() => { Linking.openURL(`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Report an AI answer')}&body=${encodeURIComponent(`What is wrong with this answer:\n\n\n--- The answer ---\n${message.content.slice(0, 1500)}`)}`).catch(() => {}); }} />
       {onRegenerate && <IconButton testID="regenerate-message" icon="refresh-outline" sf="arrow.clockwise" label="Regenerate reply" size={17} color={colors.secondaryText} onPress={onRegenerate} />}
     </View>}
   </View>;

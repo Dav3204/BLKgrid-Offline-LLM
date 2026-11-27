@@ -38,6 +38,8 @@ export type Prefs = {
   // Voice mode: the speaking voice, and whether a pause in speech sends the message.
   voice: 'alloy' | 'ash' | 'coral' | 'sage';
   handsFree: boolean;
+  // Agreed that messages to cloud models are sent to the AI company that runs the model.
+  aiConsent: boolean;
   introSeen: boolean;
   // Version of the Terms of Service the user agreed to, and when.
   termsAccepted: string | null;
@@ -73,6 +75,7 @@ export const DEFAULT_PREFS: Prefs = {
   notifications: false,
   voice: "alloy",
   handsFree: true,
+  aiConsent: false,
   introSeen: false,
   termsAccepted: null,
   termsAcceptedAt: null,

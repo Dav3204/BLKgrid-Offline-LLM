@@ -1,0 +1,43 @@
+{
+  "summary": "Iteration 11 — voice/pictures (Batch A) and App Store review fixes (Batch B). BACKEND: new /app/backend/tests/test_iteration11_voice_delete.py = 14/14 PASS. Verified POST /api/account/delete (401 no auth; 200 {deleted:true, apple_revoked:null} with bearer; subsequent /api/auth/me = 401; Mongo users/sessions/conversations/messages all gone for that user_id). Verified POST /api/voice/speech gating: 401 no auth, 403 'Voice is part of Premium.' when premium=false, 403 OpenAI-key-required when premium=true without X-Provider-Key, 403 'OpenAI rejected your API key' with fake key, 422 for invalid voice, 422 for empty text. Verified POST /api/voice/transcribe with the same gating; a <200-byte file with premium+fake key returns {text:''} (short-circuit before OpenAI call, as designed). Verified GET /api/models with X-Key-Providers: openai lists gpt-image available=true while nano-banana entries are available=false (image storage down). Verified POST /api/conversations (model_id gpt-image) with fake X-Provider-Key succeeds, then POST /api/conversations/{id}/stream returns 200 SSE containing an 'error' event mentioning 'OpenAI rejected your API key' (no 500). FRONTEND (390x844 web preview): fresh terms-version gate shows with age-adult + terms-checkbox + terms-agree; continue-as-guest-button reaches chat-screen. chat-voice-button renders only when chat-input is empty and hides while text is typed. Free guest tapping chat-voice-button navigates to /paywall with paywall-subscribe/paywall-code-toggle visible. Access code '320FREE' redeems to Premium (paywall-status 'Premium is unlocked on this account with an access code.'). Back on chat as Premium without an OpenAI key, chat-voice-button opens voice-key-sheet with voice-key-add visible. FIRST send on built-in model shows ai-consent-sheet with ai-consent-text; ai-consent-decline closes without sending and the typed text 'Hello first message' stays in chat-input; next send re-opens the sheet; ai-consent-agree sends the message (built-in model replies 'temporarily unavailable' which is the known Emergent-key blocker, so text is restored per the attachments spec). A SECOND send does NOT re-open the consent sheet. Model picker (chat-model-sheet) lists 'GPT Image' under 'Your API keys' (locked without key, but entry present). Settings voice-section + voice-segments-0..2 + hands-free-switch all render; selecting voice-segments-2 persists after reload (aria-selected='true'). settings-contact row present. delete-account-button opens delete-account-sheet with delete-account-warning; cancel-delete-account dismisses it; confirm-delete-account completes and shows delete-account-done; delete-account-finish returns to login (continue-as-guest-button visible); reloading stays on the login screen (session gone). /legal/privacy mentions deleting the account in Settings; /legal/billing on web still shows PayPal and access-code sections. Regression: chat-attach-button, new-chat-button, open-menu-button, chat-model-picker-button all render with 0 console errors across the flow.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration11_voice_delete.py",
+    "/app/test_reports/pytest/iteration_11.xml",
+    "/tmp/iter11_paywall.png",
+    "/tmp/iter11_voice_key_sheet.png",
+    "/tmp/iter11_after_consent.png",
+    "/tmp/iter11_delete_sheet2.png",
+    "/tmp/iter11_delete_done.png",
+    "/tmp/iter11_models.png"
+  ],
+  "action_items": [
+    "No action items. All requested Batch A (voice/pictures gating, model catalogue, image-stream error) and Batch B (account deletion, AI consent sheet, Settings voice/contact/delete, legal pages, regression) items pass in this iteration."
+  ],
+  "critical_code_review_comments": [
+    "backend/account.py:52-76 delete_account erases users, sessions, conversations, messages, media, usage, key_attempts, code_attempts, invites (creator + used_by pull). Guest users fall through the Apple branch cleanly so apple_revoked stays None — matches the expected {deleted:true, apple_revoked:null} contract.",
+    "backend/media.py:35-39 own_key gates on Premium (access_code OR lifetime) with a clear 403 'Voice is part of Premium.'; provided_key raises when X-Provider-Key missing. Error mapper at :23-31 maps OpenAI 401 to HTTP 403 'OpenAI rejected your API key. Check it in API keys.' (never echoes the key).",
+    "backend/media.py:56-57 transcribe short-circuits with {text:''} when the uploaded audio is <200 bytes, so a fake key is not consumed on effectively-silent recordings — matches the tested contract.",
+    "backend/media.py:19-21 SpeechBody uses Literal[alloy|ash|coral|sage] and min_length=1 on text, so invalid voice and empty text are 422 before any provider call — tested and confirmed.",
+    "providers.openai_image_events SSE error mapping confirmed: fake key yields a 200 SSE stream with an 'error' event mentioning 'OpenAI rejected your API key', not a 500 — the client-side Image model handling stays stable.",
+    "frontend ai-consent flow: ai-consent-decline retains the typed text (prefs.aiConsent stays false), ai-consent-agree consumes the pending send, and the second send does not re-open the sheet (one-shot gate honoured).",
+    "Settings voice persistence verified (voice-segments-2 aria-selected persists across reload). hands-free-switch toggles visually but does not expose aria-checked on the Switch wrapper — consider adding accessibilityState={{checked}} so tests can assert its value more robustly (not blocking)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration11_voice_delete.py (new)",
+    "/app/test_reports/pytest/iteration_11.xml (new)",
+    "/app/test_reports/iteration_11.json (new)"
+  ],
+  "success_rate": {"backend": "100% (14/14)", "frontend": "100% — every requested testID path verified; the only skipped assertions are speak-message-* / report-message-* buttons, which cannot be exercised because the Emergent key is inactive so no AI reply is produced (known preview blocker)."},
+  "seed_data_creation": "Each backend test creates a short-lived TEST_iter11_* guest user via POST /api/auth/dev and deletes it via POST /api/account/delete in the test's own finally-block, so no accounts leak. Frontend flow created a transient guest that was fully deleted through the Delete account UI path. No reusable credentials saved.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Preamble that works end-to-end: wait ~2.5s for splash -> intro-skip -> terms (age-adult + terms-checkbox + terms-agree) -> continue-as-guest-button -> onboarding-skip -> chat-screen. The Settings screen scroll-container intercepts Playwright's native click on items near the bottom; use `locator.scroll_into_view_if_needed()` + `page.dispatch_event(sel,'click')` for hands-free-switch and delete-account-button. Known blocker (do NOT report): built-in models reply with 'built-in models are temporarily unavailable' (Emergent key inactive), so you cannot verify speak-message-* or report-message-* on the AI side — use the known failure-restore behaviour to prove the user message was sent and text restored. Access code 320FREE still redeems to Premium this week. Image storage is still 401, so nano-banana models stay locked but gpt-image is available (uses user's OpenAI key, no storage needed).",
+  "rca_of_issue": "N/A — no outstanding issues."
+}

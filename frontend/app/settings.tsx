@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import Slider from '@react-native-community/slider';
 import { useRouter } from 'expo-router';
+import * as AppleAuthentication from 'expo-apple-authentication';
+import { CONTACT_EMAIL } from '@/src/terms';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeStyles, useTheme } from '@/src/theme';
 import { useAuth } from '@/src/auth/auth-context';
@@ -25,11 +27,28 @@ const appearances: Prefs['appearance'][] = ['system', 'dark', 'light'];
 export default function SettingsScreen() {
   const s = useStyles(); const { colors } = useTheme(); const insets = useSafeAreaInsets(); const router = useRouter();
   const { user, signOut, localOnly, useOffline: switchOffline, authFetch } = useAuth(); const [pushNote, setPushNote] = useState(''); const { prefs, setPrefs } = usePrefs(); const library = useLibrary();
-  const [sheet, setSheet] = useState<'signout' | 'instructions' | 'clear' | null>(null); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [draft, setDraft] = useState(prefs.systemPrompt);
+  const [sheet, setSheet] = useState<'signout' | 'instructions' | 'clear' | 'delete' | null>(null); const [deleted, setDeleted] = useState<{ appleRevoked: boolean | null } | null>(null); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [draft, setDraft] = useState(prefs.systemPrompt);
   const engine = engineParams(prefs); const memory = prefs.memoryGb || 8; const detected = detectedMemoryGb(); const { premium, credits, canInvite } = usePlan();
   const locked = (testID: string, label: string, value: string, first = false) => <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`${label}: ${value}. Premium feature`} style={({ pressed }) => [s.row, !first && s.divider, pressed && s.pressed]} onPress={() => router.push('/paywall')}><Text style={s.rowLabel}>{label}</Text><Text style={s.value}>{value}</Text><Icon name="lock-closed-outline" sf="lock" size={14} color={colors.muted} /></Pressable>;
   const goBack = () => router.canGoBack() ? router.back() : router.replace('/chat/new');
   const exit = async () => { setBusy(true); try { if (user && !localOnly) { await removeAllProviderKeys(user.user_id); await writeCustomModels(user.user_id, []).catch(() => {}); } await signOut(); } catch { setError('Could not sign out. Please try again.'); } finally { setBusy(false); setSheet(null); } };
+  // Erases the account on the server. Apple accounts confirm with Apple first so that sign-in can be revoked.
+  const deleteAccount = async () => {
+    if (busy || !user) return; setBusy(true); setError('');
+    try {
+      let apple = {};
+      if (user.auth_provider === 'apple' && Platform.OS === 'ios') {
+        const cred = await AppleAuthentication.signInAsync({});
+        apple = { apple_identity_token: cred.identityToken, apple_authorization_code: cred.authorizationCode };
+      }
+      const res = await authFetch('/api/account/delete', { method: 'POST', body: JSON.stringify(apple) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Your account could not be deleted. Please try again.');
+      await removeAllProviderKeys(user.user_id).catch(() => {}); await writeCustomModels(user.user_id, []).catch(() => {});
+      setPrefs({ notifications: false, pendingInvite: null }); setDeleted({ appleRevoked: data.apple_revoked ?? null });
+    } catch (e: any) { if (e?.code !== 'ERR_REQUEST_CANCELED') setError(e?.message || 'Your account could not be deleted. Please try again.'); } finally { setBusy(false); }
+  };
+  const closeDelete = () => { if (busy) return; setSheet(null); if (deleted) { setDeleted(null); void signOut(); } };
   const clearChats = async () => { setBusy(true); try { for (const chat of [...library.chats]) await library.removeChat(chat.id); } catch { setError('Could not delete every chat. Please try again.'); } finally { setBusy(false); setSheet(null); } };
   const link = (testID: string, label: string, value: string, onPress: () => void, first = false) => <Pressable testID={testID} accessibilityRole="button" style={({ pressed }) => [s.row, !first && s.divider, pressed && s.pressed]} onPress={onPress}><Text style={s.rowLabel}>{label}</Text><Text testID={`${testID}-value`} style={s.value} numberOfLines={1}>{value}</Text><Icon name="chevron-forward" sf="chevron.right" size={13} color={colors.muted} /></Pressable>;
   const webSwitch = Platform.OS === 'web' ? { activeThumbColor: colors.onInk, activeTrackColor: colors.ink } as object : {};
@@ -107,7 +126,7 @@ export default function SettingsScreen() {
         {link('settings-cloud-keys-button', 'Cloud API keys', '', () => router.push('/keys'), true)}
         {link('settings-model-button', 'Offline models', library.models.length ? `${library.models.length} · ${fileSize(library.models.reduce((sum, m) => sum + m.size, 0))}` : 'None', () => router.push('/library'))}
         {link('settings-find-model', 'Find my model', '', () => router.push('/onboarding'))}
-        {canInvite && link('settings-invite', 'Invite a friend', '', () => router.push('/invite'))}
+        {canInvite && Platform.OS !== 'ios' && link('settings-invite', 'Invite a friend', '', () => router.push('/invite'))}
         {link('settings-import', 'Import chats', 'ChatGPT, Claude, Gemini, Grok', () => router.push('/import'))}
         {link('settings-data', 'Your data and export', '', () => router.push('/data'))}
         {link('settings-clear-local', 'Delete on-device chats', String(library.chats.length), () => library.chats.length && setSheet('clear'))}
@@ -116,13 +135,22 @@ export default function SettingsScreen() {
 
       <View style={[s.group, s.account]}>
         {!localOnly && <Pressable testID="switch-offline-mode" accessibilityRole="button" style={s.row} onPress={() => switchOffline().catch(() => setError('Could not switch modes.'))}><Text style={s.rowLabel}>Use on-device only</Text></Pressable>}
-        <Pressable testID="sign-out-button" accessibilityRole="button" style={[s.row, !localOnly && s.divider]} onPress={() => setSheet('signout')}><Text style={[s.rowLabel, !localOnly && { color: colors.error }]}>{localOnly ? 'Sign in for cloud features' : 'Sign out'}</Text></Pressable>
+        <Pressable testID="sign-out-button" accessibilityRole="button" style={[s.row, !localOnly && s.divider]} onPress={() => setSheet('signout')}><Text style={s.rowLabel}>{localOnly ? 'Sign in for cloud features' : 'Sign out'}</Text></Pressable>
+        {!localOnly && <Pressable testID="delete-account-button" accessibilityRole="button" style={[s.row, s.divider]} onPress={() => { setError(''); setSheet('delete'); }}><Text style={[s.rowLabel, { color: colors.error }]}>Delete account</Text></Pressable>}
       </View>
+      <View style={[s.group, s.account]}>{link('settings-contact', 'Contact support', CONTACT_EMAIL, () => { Linking.openURL(`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('BLKgrid support')}`).catch(() => setError(`No mail app is set up. Email us at ${CONTACT_EMAIL}.`)); }, true)}</View>
       <View style={[s.group, s.account]}>{link('settings-terms', 'Terms of Service', '', () => router.push('/terms'), true)}{link('settings-privacy', 'Privacy Policy', '', () => router.push('/legal/privacy'))}{link('settings-cookies', 'Cookie Policy', '', () => router.push('/legal/cookies'))}{link('settings-billing', 'Billing and refunds', '', () => router.push('/legal/billing'))}{link('settings-children', 'Children and teens', '', () => router.push('/legal/children'))}</View>
       {!!error && <Notice testID="settings-error" text={error} error />}
       <Text testID="app-version" style={s.version}>BLKgrid 1.0</Text>
     </ScrollView>
     <Sheet testID="signout-sheet" visible={sheet === 'signout'} title={localOnly ? 'Connect your account' : 'Sign out?'} onClose={() => !busy && setSheet(null)}><Text testID="signout-warning" style={s.sheetText}>{localOnly ? 'Your local library stays on this device. Continue to sign-in options for cloud features.' : user?.auth_provider === 'guest' ? 'Guest history cannot be recovered after signing out. Imported models and local chats will remain on this device.' : 'Your cloud history will be here when you sign in again. API keys saved on this phone are removed; model files and offline chats stay.'}</Text><Pressable testID="confirm-signout-button" disabled={busy} style={s.confirm} onPress={exit}>{busy ? <ActivityIndicator color={colors.onInk} /> : <Text style={s.confirmLabel}>{localOnly ? 'Continue to Sign In' : 'Sign Out'}</Text>}</Pressable></Sheet>
+    <Sheet testID="delete-account-sheet" visible={sheet === 'delete'} title={deleted ? 'Account deleted' : 'Delete your account?'} onClose={closeDelete}>
+      {deleted ? <><Text testID="delete-account-done" style={s.sheetText}>Your account and everything stored with it have been erased.{deleted.appleRevoked === false ? ' To finish removing Sign in with Apple, open your iPhone’s Settings, tap your name, then Sign in with Apple, choose BLKgrid and tap Stop Using Apple ID.' : ''}</Text><Pressable testID="delete-account-finish" accessibilityRole="button" style={s.confirm} onPress={closeDelete}><Text style={s.confirmLabel}>Done</Text></Pressable></>
+        : <><Text testID="delete-account-warning" style={s.sheetText}>This permanently erases your account, every cloud conversation and message, generated pictures stored with your account, your usage history and your sign-in sessions. It can’t be undone.{'\n\n'}An App Store subscription is not cancelled by this: cancel it in your App Store account settings. Chats and models stored only on this phone stay until you delete them or the app.{user?.auth_provider === 'apple' && Platform.OS === 'ios' ? '\n\nApple will ask you to confirm, so your Sign in with Apple link can be removed.' : ''}</Text>
+          {!!error && <Notice testID="delete-account-error" text={error} error />}
+          <Pressable testID="confirm-delete-account" accessibilityRole="button" disabled={busy} style={s.danger} onPress={deleteAccount}>{busy ? <ActivityIndicator color={colors.error} /> : <Text style={s.dangerText}>Delete Account Permanently</Text>}</Pressable>
+          <Pressable testID="cancel-delete-account" accessibilityRole="button" disabled={busy} style={s.danger} onPress={closeDelete}><Text style={[s.dangerText, { color: colors.onSurface }]}>Cancel</Text></Pressable></>}
+    </Sheet>
     <Sheet testID="clear-sheet" visible={sheet === 'clear'} title="Delete on-device chats?" onClose={() => !busy && setSheet(null)}><Text style={s.sheetText}>This permanently deletes {library.chats.length} chat{library.chats.length === 1 ? '' : 's'} stored on this phone. Your model files and cloud chats are kept.</Text><Pressable testID="confirm-clear-local" disabled={busy} style={s.danger} onPress={clearChats}>{busy ? <ActivityIndicator color={colors.error} /> : <Text style={s.dangerText}>Delete chats</Text>}</Pressable></Sheet>
     <Sheet testID="instructions-sheet" visible={sheet === 'instructions'} title="Custom instructions" onClose={() => setSheet(null)}><KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}><Text style={s.sheetText}>Tell your assistant how to respond. This is added to every chat.</Text><TextInput testID="system-prompt-input" style={s.input} multiline maxLength={4000} placeholder="For example: keep answers short and use British spelling." placeholderTextColor={colors.muted} value={draft} onChangeText={setDraft} /><Pressable testID="save-instructions" style={s.confirm} onPress={() => { setPrefs({ systemPrompt: draft.trim() }); setSheet(null); }}><Text style={s.confirmLabel}>Save</Text></Pressable></KeyboardAvoidingView></Sheet>
   </View>;

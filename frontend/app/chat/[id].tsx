@@ -45,6 +45,7 @@ function ChatScreen({ id }: { id: string }) {
   const s = useStyles(); const { colors } = useTheme(); const insets = useSafeAreaInsets(); const router = useRouter();
   const [input, setInput] = useState(''); const [menu, setMenu] = useState(false); const [outOfCredits, setOutOfCredits] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]); const [attachMenu, setAttachMenu] = useState(false); const [attachError, setAttachError] = useState('');
+  const [consent, setConsent] = useState<null | (() => void)>(null); const consented = useRef(false);
   const [voice, setVoice] = useState<VoiceAccess | null>(null); const [needKey, setNeedKey] = useState(false); const [speakingId, setSpeakingId] = useState<string | null>(null); const speech = useRef<AbortController | null>(null);
   const list = useRef<FlatList<ChatMessage>>(null); const field = useRef<React.ComponentRef<typeof TextInput>>(null); const atBottom = useRef(true);
   const model = models?.find(m => m.id === chat.modelId); const localModel = library.models.find(m => m.id === chat.modelId);
@@ -96,6 +97,8 @@ function ChatScreen({ id }: { id: string }) {
     if (!canSend) return;
     if (usingCredits && credits && credits.remaining <= 0) { setOutOfCredits(true); return; }
     if (imageModel && hasPicture && !input.trim()) { setAttachError('Describe what to change in the picture.'); return; }
+    // Ask once, clearly, before anything is sent to an outside AI company.
+    if (!chat.local && !prefs.aiConsent && !consented.current) { setConsent(() => () => { void send(); }); return; }
     const value = input; const kept = attachments; const composed = composeMessage(value, kept);
     setInput(''); setAttachments([]); setAttachError(''); atBottom.current = true; tap();
     const success = await chat.send(composed.text, composed.images);
@@ -130,6 +133,7 @@ function ChatScreen({ id }: { id: string }) {
     if (blocker) { blocker.go(); return; }
     if (!ready || !chat.loaded) return;
     const access = await voiceAccess(); if (!access) return;
+    if (!prefs.aiConsent && !consented.current) { setConsent(() => () => { void openVoice(); }); return; }
     stopSpeech(); setVoice(access);
   };
   // What was said goes into this chat like a typed message; the reply's text comes back to be spoken.
@@ -191,6 +195,11 @@ function ChatScreen({ id }: { id: string }) {
       <Pressable testID="attach-file" accessibilityRole="button" style={({ pressed }) => [s.attachRow, pressed && s.pressed]} onPress={() => { void attach('file'); }}><Icon name="document-text-outline" sf="doc.text" size={20} /><View style={s.flex}><Text style={s.secondaryText}>File</Text><Text style={s.attachHint}>Text files up to 200 KB, such as notes, CSV or code. Works offline too.</Text></View></Pressable>
     </Sheet>
     <VoiceMode access={voice} voice={prefs.voice} handsFree={prefs.handsFree} modelName={modelName} onSay={say} onStopReply={chat.stop} onClose={() => setVoice(null)} />
+    <Sheet testID="ai-consent-sheet" visible={!!consent} title="Sharing with AI companies" onClose={() => setConsent(null)}>
+      <Text testID="ai-consent-text" style={s.sheetText}>Cloud and built-in models are run by other companies. When you use one, your messages, attached pictures and files, custom instructions and recent conversation are sent to the company that runs it (OpenAI, Google, Anthropic or Perplexity) so it can answer. Voice recordings go to OpenAI to be turned into text. Offline models never send anything.</Text>
+      <Pressable testID="ai-consent-agree" accessibilityRole="button" style={({ pressed }) => [s.primary, pressed && s.pressed]} onPress={() => { const next = consent; setPrefs({ aiConsent: true }); consented.current = true; setConsent(null); next?.(); }}><Text style={s.primaryText}>Allow and continue</Text></Pressable>
+      <Pressable testID="ai-consent-decline" accessibilityRole="button" style={({ pressed }) => [s.secondary, pressed && s.pressed]} onPress={() => setConsent(null)}><Text style={s.secondaryText}>Not now</Text></Pressable>
+    </Sheet>
     <Sheet testID="voice-key-sheet" visible={needKey} title="Add your OpenAI key" onClose={() => setNeedKey(false)}>
       <Text testID="voice-key-text" style={s.sheetText}>Voice conversations and Read aloud run on your own OpenAI API key. OpenAI bills you directly for what you use. Your key stays on this phone.</Text>
       <Pressable testID="voice-key-add" accessibilityRole="button" style={({ pressed }) => [s.primary, pressed && s.pressed]} onPress={() => { setNeedKey(false); router.push('/keys'); }}><Text style={s.primaryText}>Add API key</Text></Pressable>

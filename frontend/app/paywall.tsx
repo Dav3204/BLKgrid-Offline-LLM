@@ -22,6 +22,8 @@ const plans: { id: PlanId; title: string; price: string; per: string; note: stri
 ];
 const free = ['GPT Lite and Gemini Lite', '20 messages a day', 'Slower replies', 'Two small offline models, at reduced speed', 'Stops when you leave the app'];
 const premiumLines = ['No daily message limit on the built-in lite models', 'Full-speed replies', 'Larger offline models at full speed, and importing your own model files', 'Connect your own OpenAI, Anthropic, Gemini and Perplexity keys, or any other compatible model service (their usage fees are billed to you by that company and are not included)', 'Replies keep going in the background', 'Every performance control'];
+// Apple requires Premium on iPhone to be sold only through the App Store, at the prices the store sends.
+const IOS = Platform.OS === 'ios';
 const periods: Record<string, string> = { DAY: 'day', WEEK: 'week', MONTH: 'month', YEAR: 'year' };
 
 function trialText(pkg?: PurchasesPackage | null) {
@@ -33,7 +35,7 @@ function trialText(pkg?: PurchasesPackage | null) {
 
 export default function Paywall() {
   const s = useStyles(); const { colors } = useTheme(); const insets = useSafeAreaInsets(); const router = useRouter();
-  const { localOnly, signOut, user } = useAuth(); const guest = localOnly || user?.auth_provider === 'guest'; const sub = useSubscription(); const { premium, viaCode, lifetime, redeem, refresh } = usePlan(); const { authFetch } = useAuth();
+  const { localOnly, signOut, user } = useAuth(); const guest = localOnly || (!IOS && user?.auth_provider === 'guest'); const sub = useSubscription(); const { premium, viaCode, lifetime, redeem, refresh } = usePlan(); const { authFetch } = useAuth();
   // PayPal is offered on web and Android only; iPhone purchases go through Apple.
   const paypal = useQuery({ queryKey: ['paypal-config'], enabled: Platform.OS !== 'ios', staleTime: 300000, queryFn: async (): Promise<{ enabled: boolean }> => (await fetch(`${API_URL}/api/paypal/config`)).json() });
   const [paying, setPaying] = useState(false);
@@ -52,8 +54,10 @@ export default function Paywall() {
   const offering = sub.offerings?.current;
   const packages: Record<PlanId, PurchasesPackage | null> = { monthly: offering?.monthly ?? null, annual: offering?.annual ?? null, lifetime: offering?.lifetime ?? null };
   const live = !!(packages.monthly || packages.annual || packages.lifetime);
-  const selected = plans.find(p => p.id === chosen)!; const pkg = packages[chosen];
-  const trial = live ? trialText(pkg) : chosen === 'monthly' ? '1 month free' : null;
+  // Store prices are used when the store sends them; otherwise the listed prices are shown.
+  const shown = plans;
+  const selected = shown.find(p => p.id === chosen) || shown[0] || plans[0]; const pkg = packages[selected.id];
+  const trial = live ? trialText(pkg) : selected.id === 'monthly' ? '1 month free' : null;
   const price = pkg?.product.priceString || selected.price;
   const close = () => router.canGoBack() ? router.back() : router.replace('/chat/new');
   const buy = async () => {
@@ -69,13 +73,13 @@ export default function Paywall() {
     if (storeIsSimulated) setConfirm(true); else void buy();
   };
   const restore = async () => { setError(''); setNote(''); if (!sub.available) { setError('Purchases can’t be restored yet because the store isn’t connected in this build.'); return; } try { const info = await sub.restore(); setNote(info.entitlements.active.pro ? 'Premium restored.' : 'No previous purchase was found for this account.'); } catch { setError('Could not restore purchases. Please try again.'); } };
-  const applyCode = async () => { if (!code.trim() || codeBusy) return; setCodeBusy(true); setCodeError(''); try { await redeem(code); tapSuccess(); setCodeOpen(false); setCode(''); setNote('Code applied. Premium is unlocked on this account.'); } catch (e: any) { setCodeError(e.message); } finally { setCodeBusy(false); } };
+  const applyCode = async () => { if (!code.trim() || codeBusy) return; setCodeBusy(true); setCodeError(''); try { await redeem(code); tapSuccess(); setCodeOpen(false); setCode(''); setNote('Promo code applied: 100% off. Premium is unlocked on this account.'); } catch (e: any) { setCodeError(e.message); } finally { setCodeBusy(false); } };
   return <View testID="paywall-screen" style={s.root}>
     <View style={[s.header, { paddingTop: insets.top + 8 }]}><GlassButton testID="paywall-close" icon="close" sf="xmark" label="Close" onPress={close} /></View>
     <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
       <View style={s.titleRow}><Orb size={30} /><Text testID="paywall-title" style={s.title}>BLKgrid Premium</Text></View>
-      <Text testID="paywall-status" style={s.subtitle}>{premium ? (lifetime ? 'Lifetime Premium is unlocked on this account. Thank you.' : viaCode && !sub.isSubscribed ? 'Premium is unlocked on this account with an access code.' : 'You’re on Premium. Thank you.') : 'No daily limit, full speed, offline models and your own keys.'}</Text>
-      {!premium && <View testID="paywall-plans" accessibilityRole="radiogroup" style={s.plans}>{plans.map(plan => { const on = plan.id === chosen; const livePkg = packages[plan.id]; const liveTrial = trialText(livePkg); const badge = live ? liveTrial : plan.badge;
+      <Text testID="paywall-status" style={s.subtitle}>{premium ? (lifetime ? 'Lifetime Premium is unlocked on this account. Thank you.' : viaCode && !sub.isSubscribed ? 'Premium is unlocked on this account with a promo code.' : 'You’re on Premium. Thank you.') : 'No daily limit, full speed, offline models and your own keys.'}</Text>
+      {!premium && <View testID="paywall-plans" accessibilityRole="radiogroup" style={s.plans}>{shown.map(plan => { const on = plan.id === selected.id; const livePkg = packages[plan.id]; const liveTrial = trialText(livePkg); const badge = live ? liveTrial : plan.badge;
         return <Pressable key={plan.id} testID={`plan-${plan.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${plan.title}, ${livePkg?.product.priceString || plan.price} ${plan.per}`} onPress={() => { tap(); setChosen(plan.id); setError(''); }} style={[s.plan, on && s.planOn]}>
           <View style={[s.radio, on && s.radioOn]}>{on && <Icon name="checkmark" sf="checkmark" size={13} color={colors.onForest} />}</View>
           <View style={s.flex}><View style={s.planTop}><Text style={s.planTitle}>{plan.title}</Text>{!!badge && <View style={[s.badge, on && s.badgeOn]}><Text style={[s.badgeText, on && s.badgeTextOn]}>{badge}</Text></View>}</View><Text style={s.planNote}>{plan.note}</Text></View>
@@ -85,16 +89,16 @@ export default function Paywall() {
       {!!error && <Notice testID="paywall-error" text={error} error />}{!!note && <Notice testID="paywall-note" text={note} />}
       <Glass style={s.card}><Text style={s.cardTitle}>Premium includes</Text>{premiumLines.map(line => <View key={line} style={s.line}><Icon name="checkmark" sf="checkmark" size={15} color={colors.onSurface} /><Text style={s.lineText}>{line}</Text></View>)}</Glass>
       <View style={s.freeCard}><Text style={s.cardTitle}>Free includes</Text>{free.map(line => <View key={line} style={s.line}><View style={s.dot} /><Text style={[s.lineText, s.muted]}>{line}</Text></View>)}</View>
-      {!premium && !localOnly && <Pressable testID="paywall-code-toggle" accessibilityRole="button" style={s.link} onPress={() => { setCodeOpen(v => !v); setCodeError(''); }}><Text style={s.linkText}>Have an access code?</Text></Pressable>}
-      {codeOpen && !premium && <View testID="paywall-code-form" style={s.codeRow}><TextInput testID="paywall-code-input" style={s.codeInput} value={code} onChangeText={setCode} placeholder="Enter code" placeholderTextColor={colors.muted} autoCapitalize="characters" autoCorrect={false} secureTextEntry maxLength={64} onSubmitEditing={applyCode} /><Pressable testID="paywall-code-apply" accessibilityRole="button" disabled={!code.trim() || codeBusy} style={[s.codeButton, !code.trim() && s.disabled]} onPress={applyCode}>{codeBusy ? <ActivityIndicator color={colors.onInk} /> : <Text style={s.codeButtonText}>Apply</Text>}</Pressable></View>}
+      {!premium && !localOnly && <Pressable testID="paywall-code-toggle" accessibilityRole="button" style={s.link} onPress={() => { setCodeOpen(v => !v); setCodeError(''); }}><Text style={s.linkText}>Have a promo code?</Text></Pressable>}
+      {codeOpen && !premium && <View testID="paywall-code-form" style={s.codeRow}><TextInput testID="paywall-code-input" style={s.codeInput} value={code} onChangeText={setCode} placeholder="Promo code" placeholderTextColor={colors.muted} autoCapitalize="characters" autoCorrect={false} secureTextEntry maxLength={64} onSubmitEditing={applyCode} /><Pressable testID="paywall-code-apply" accessibilityRole="button" disabled={!code.trim() || codeBusy} style={[s.codeButton, !code.trim() && s.disabled]} onPress={applyCode}>{codeBusy ? <ActivityIndicator color={colors.onInk} /> : <Text style={s.codeButtonText}>Apply</Text>}</Pressable></View>}
       {!!codeError && codeOpen && <Notice testID="paywall-code-error" text={codeError} error />}
-      <Text testID="paywall-terms" style={s.small}>No hidden fees. You pay only the price shown{trial ? ' after the free trial' : ''}. {chosen === 'lifetime' ? 'Lifetime is a single payment with no renewal.' : 'Subscriptions renew automatically until cancelled; cancel any time in your App Store account settings, at least 24 hours before renewal.'}{live ? '' : ' Prices are in US dollars; the App Store shows the final price in your currency before you confirm.'}</Text>
+      <Text testID="paywall-terms" style={s.small}>No hidden fees. You pay only the price shown{trial ? ' after the free trial' : ''}. {selected.id === 'lifetime' ? 'Lifetime is a single payment with no renewal.' : 'Subscriptions renew automatically until cancelled; cancel any time in your App Store account settings, at least 24 hours before renewal.'}{live ? '' : ' Prices are in US dollars; the App Store shows the final price in your currency before you confirm.'}</Text>
       <View style={s.links}><Pressable testID="paywall-billing-link" style={s.link} onPress={() => router.push('/legal/billing')}><Text style={s.linkText}>Billing and refunds</Text></Pressable><Pressable testID="paywall-terms-link" style={s.link} onPress={() => router.push('/legal/terms')}><Text style={s.linkText}>Terms</Text></Pressable><Pressable testID="paywall-privacy-link" style={s.link} onPress={() => router.push('/legal/privacy')}><Text style={s.linkText}>Privacy</Text></Pressable></View>
     </ScrollView>
     {!premium && <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}><View style={[s.footer, { paddingBottom: insets.bottom + 10 }]}>
       {guest ? <><Text testID="paywall-signin-note" style={s.signinNote}>Sign in with Apple or Google before buying, so your purchase is saved to your account.</Text><Pressable testID="paywall-signin" accessibilityRole="button" style={s.button} onPress={() => { void signOut(); }}><Text style={s.buttonText}>Sign in with Apple or Google</Text></Pressable></>
-        : <Pressable testID="paywall-subscribe" accessibilityRole="button" disabled={sub.isPurchasing} style={({ pressed }) => [s.button, pressed && s.pressed]} onPress={subscribe}>{sub.isPurchasing ? <ActivityIndicator color={colors.onForest} /> : <Text testID="paywall-subscribe-label" style={s.buttonText}>{trial ? `Start ${trial} · then ${price}/month` : chosen === 'lifetime' ? `Buy Lifetime · ${price}` : `Subscribe · ${price}/${chosen === 'annual' ? 'year' : 'month'}`}</Text>}</Pressable>}
-      {!guest && chosen === 'lifetime' && !!paypal.data?.enabled && <Pressable testID="paywall-paypal" accessibilityRole="button" disabled={paying} style={({ pressed }) => [s.paypal, pressed && s.pressed]} onPress={payWithPayPal}>{paying ? <ActivityIndicator color={colors.onSurface} /> : <Text style={s.paypalText}>Pay with PayPal · $300</Text>}</Pressable>}
+        : <Pressable testID="paywall-subscribe" accessibilityRole="button" disabled={sub.isPurchasing} style={({ pressed }) => [s.button, pressed && s.pressed]} onPress={subscribe}>{sub.isPurchasing ? <ActivityIndicator color={colors.onForest} /> : <Text testID="paywall-subscribe-label" style={s.buttonText}>{trial ? `Start ${trial} · then ${price}/month` : selected.id === 'lifetime' ? `Buy Lifetime · ${price}` : `Subscribe · ${price}/${selected.id === 'annual' ? 'year' : 'month'}`}</Text>}</Pressable>}
+      {!guest && !IOS && selected.id === 'lifetime' && !!paypal.data?.enabled && <Pressable testID="paywall-paypal" accessibilityRole="button" disabled={paying} style={({ pressed }) => [s.paypal, pressed && s.pressed]} onPress={payWithPayPal}>{paying ? <ActivityIndicator color={colors.onSurface} /> : <Text style={s.paypalText}>Pay with PayPal · $300</Text>}</Pressable>}
       <View style={s.footerLinks}>{!guest && <Pressable testID="paywall-restore" accessibilityRole="button" disabled={sub.isRestoring} style={s.restore} onPress={restore}><Text style={s.linkText}>{sub.isRestoring ? 'Restoring…' : 'Restore purchases'}</Text></Pressable>}<Pressable testID="paywall-stay-free" accessibilityRole="button" style={s.restore} onPress={close}><Text style={s.stay}>Stay on Free</Text></Pressable></View>
     </View></KeyboardAvoidingView>}
     <Sheet testID="simulated-purchase-sheet" visible={confirm} title="Simulated purchase" onClose={() => setConfirm(false)}><Text style={s.small}>This is a test purchase in the preview. No money is charged. Real purchases happen through the App Store in the published app.</Text><Pressable testID="confirm-simulated-purchase" style={[s.button, s.sheetButton]} onPress={buy}><Text style={s.buttonText}>Run test purchase</Text></Pressable></Sheet>

@@ -16,19 +16,19 @@ let configured = false;
 export const storeIsSimulated = Platform.OS === "web" || __DEV__;
 
 function getRevenueCatApiKey() {
-  if (!REVENUECAT_TEST_API_KEY || !REVENUECAT_IOS_API_KEY || !REVENUECAT_ANDROID_API_KEY) {
-    throw new Error("RevenueCat public API keys not found — run the Setup section first");
-  }
-  if (Platform.OS === "web" || __DEV__) return REVENUECAT_TEST_API_KEY;
-  if (Platform.OS === "ios") return REVENUECAT_IOS_API_KEY;
-  if (Platform.OS === "android") return REVENUECAT_ANDROID_API_KEY;
-  return REVENUECAT_TEST_API_KEY;
+  // Only the key for the platform that is running is needed.
+  const key = Platform.OS === "web" || __DEV__ ? REVENUECAT_TEST_API_KEY : Platform.OS === "ios" ? REVENUECAT_IOS_API_KEY : REVENUECAT_ANDROID_API_KEY;
+  if (!key) throw new Error("RevenueCat public API key not found for this platform");
+  return key;
 }
 
 export function initializeRevenueCat() {
   if (Platform.OS === "web" && !__DEV__) return;
   Purchases.setLogLevel(__DEV__ ? LOG_LEVEL.DEBUG : LOG_LEVEL.WARN);
-  Purchases.configure({ apiKey: getRevenueCatApiKey() });
+  const apiKey = getRevenueCatApiKey();
+  // A Test Store key makes the store SDK stop a release build at launch; leave purchases off instead.
+  if (Platform.OS !== "web" && !__DEV__ && apiKey.startsWith("test_")) return;
+  Purchases.configure({ apiKey });
   configured = true;
 }
 

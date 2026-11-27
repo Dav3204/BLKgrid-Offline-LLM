@@ -32,6 +32,7 @@ from provider_keys import PROVIDERS, provided_key, register_key_routes
 from push import register_push_routes, safe_push
 from paypal import register_paypal_routes
 from media import register_media_routes
+from account import register_account_routes
 from vault import CONV_FIELDS, MSG_FIELDS, seal, seal_fields, unseal_fields
 
 logging.basicConfig(level=logging.INFO)
@@ -445,8 +446,9 @@ async def redeem(body: CodeBody, authorization: Optional[str] = Header(None)):
             raise HTTPException(400, "This invite isn't valid or has already been used up.")
     else:
         digest = await asyncio.to_thread(hashlib.scrypt, code.encode(), salt=b"blkgrid/access-code/v1", n=2**14, r=8, p=1, dklen=32)
-        if not hmac.compare_digest(digest.hex(), weekly_hash()):
-            raise HTTPException(400, "That code isn't valid this week.")
+        # The original promo code always works; the other codes still take turns by week.
+        if not (hmac.compare_digest(digest.hex(), ACCESS_CODE_HASHES[0]) or hmac.compare_digest(digest.hex(), weekly_hash())):
+            raise HTTPException(400, "That promo code isn't valid.")
     await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"access_code": True, "access_code_at": now()}})
     return {"access_code": True}
 
@@ -673,5 +675,6 @@ register_key_routes(api, db, get_current_user)
 register_push_routes(api, get_current_user)
 register_paypal_routes(api, db, get_current_user)
 register_media_routes(api, get_current_user)
+register_account_routes(api, db, get_current_user, verify_apple)
 app.include_router(api)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False, allow_methods=["*"], allow_headers=["*"])

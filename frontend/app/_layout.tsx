@@ -78,7 +78,7 @@ function PushSetup() {
 function InviteClaimer() {
   const { status, localOnly } = useAuth(); const { prefs, setPrefs } = usePrefs(); const { redeem } = usePlan();
   const code = status === 'authenticated' && !localOnly ? prefs.pendingInvite : null;
-  useEffect(() => { if (!code) return; setPrefs({ pendingInvite: null }); redeem(code).catch(() => {}); }, [code, redeem, setPrefs]);
+  useEffect(() => { if (!code) return; setPrefs({ pendingInvite: null }); if (Platform.OS !== 'ios') redeem(code).catch(() => {}); }, [code, redeem, setPrefs]);
   return null;
 }
 

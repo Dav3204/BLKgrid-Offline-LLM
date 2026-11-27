@@ -64,7 +64,7 @@ export default function DataScreen() {
       </View>
       <Pressable testID="export-data-button" accessibilityRole="button" disabled={busy} style={({ pressed }) => [s.button, pressed && s.pressed]} onPress={exportAll}>{busy ? <ActivityIndicator color={colors.onInk} /> : <><Icon name="download-outline" sf="square.and.arrow.up" size={18} color={colors.onInk} /><Text style={s.buttonText}>Export all my data</Text></>}</Pressable>
       {result && <Notice testID="export-result" text={result.text} error={result.error} />}
-      <Text style={s.help}>The export is a single file with your account details, every conversation and message, and your settings. Model files and full API keys are not included. To delete a conversation, use the menu. To delete your account, see the Privacy Policy.</Text>
+      <Text style={s.help}>The export is a single file with your account details, every conversation and message, and your settings. Model files and full API keys are not included. To delete a conversation, use the menu. To delete your account, go to Settings and choose Delete account.</Text>
       <Pressable testID="data-privacy-link" accessibilityRole="link" style={s.link} onPress={() => router.push('/legal/privacy')}><Text style={s.linkText}>Read the Privacy Policy</Text></Pressable>
     </ScrollView>
   </View>;

@@ -136,3 +136,21 @@ User chose: build all three, powered by the user's OWN OpenAI key (not the Emerg
 - EAS iOS archive failed: profile lacks Extended Virtual Addressing / Increased Memory Limit. Cause: llama.rn plugin `enableEntitlements: true` in app.json. Set to `false` so the build signs with the platform-generated profile.
 - Trade-off: without those entitlements iOS gives the app less memory, so large offline models may fail to load or be closed by iOS. To restore: enable both capabilities on the App ID in the Apple Developer portal, re-provision signing, then set `enableEntitlements: true` again.
 - Deployment check also flagged (not changed): `db.provider_keys.drop()` in `startup_tasks()` (intentional privacy cleanup), no in-app account deletion, RevenueCat keys missing.
+
+## App Store review fixes
+- Account deletion: `backend/account.py` `POST /api/account/delete` (body optional `apple_identity_token`, `apple_authorization_code`). Erases user, sessions, conversations, messages, media records, usage, attempts, invites. Apple users: iOS app re-confirms with Apple, server exchanges the code and calls Apple `/auth/revoke`; needs env `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (not set => `apple_revoked: false`, app tells user to remove it in iPhone Settings). Settings > Delete account (`delete-account-button`, `delete-account-sheet`, `confirm-delete-account`, `delete-account-finish`).
+  - Not erased: files already in managed object storage (no delete call in the playbook; records are removed so they are unreachable), push tokens held by the push relay (no unregister endpoint; nothing is sent once the user is gone), PayPal order records.
+- iOS only: access-code field, invite screen, invite link claiming hidden; paywall shows only App Store plans/prices (`paywall-unavailable` notice when none); server guests may buy; PayPal + access-code text removed from legal docs (sections renumbered).
+- RevenueCat: only the current platform's key is required now (`EXPO_PUBLIC_REVENUECAT_IOS_API_KEY` / `_TEST_` / `_ANDROID_`).
+- AI sharing consent sheet before first cloud message or voice (`ai-consent-sheet`, `ai-consent-agree`; pref `aiConsent`).
+- Report answer (`report-message-<id>`, mailto) and Settings > Contact support (`settings-contact`).
+- app.json: `ios.config.usesNonExemptEncryption: false`, `ios.privacyManifests`.
+- Keys saved: APPLE_TEAM_ID / APPLE_KEY_ID / APPLE_PRIVATE_KEY (Apple accepted the client secret: token endpoint returned invalid_grant for a bogus code, not invalid_client; key is normalised to PEM in account.py). EXPO_PUBLIC_REVENUECAT_TEST_API_KEY ok.
+- OPEN: EXPO_PUBLIC_REVENUECAT_IOS_API_KEY currently holds a Test Store key (prefix `test_`), not the App Store key (`appl_`). User skipped replacing it. Real iOS purchases will not work until it is replaced via secrets_request and the app is redeployed + rebuilt.
+
+## TestFlight launch crash + paywall (Nov 21)
+- Crash 1.0.1 (103): dyld "Symbol not found ... EventEmitter.eventRuntime", ExpoFileSystem prebuilt (58.0.13) built against a newer ExpoModulesCore than installed 58.0.24. Fix: pinned `expo-file-system` to 58.0.11 (exact). Verified by comparing prebuilt binaries' imported symbols against core exports (/tmp script; 0 missing for file-system, font, image). DO NOT bump expo-file-system above 58.0.11 without bumping expo/expo-modules-core (>=58.0.27) together. Not verified on device.
+- subscription.tsx: release native builds skip RevenueCat configure when the key is a Test Store key (`test_`), to avoid the SDK stopping the app. EXPO_PUBLIC_REVENUECAT_IOS_API_KEY still holds a test key => purchases off on iPhone until replaced.
+- User decision (overrides review fix): code field is back on iPhone, labelled "promo code" (same codes, same `/api/plan/redeem`, weekly rotation unchanged: 320FREE valid until Mon Nov 23 2026 UTC, then BLKAIFREE99...). Paywall shows listed prices again when the store sends none. Invites remain hidden on iPhone. Apple 3.1.1 rejection risk was flagged to the user.
+- Emergent key still "not active" after user's recharge (checked Nov 21).
+- Promo code: `320FREE` (ACCESS_CODE_HASHES[0]) is now ALWAYS valid; the weekly code is accepted as well. Error text: "That promo code isn't valid."
