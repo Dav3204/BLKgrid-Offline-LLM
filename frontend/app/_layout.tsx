@@ -108,6 +108,7 @@ function RootNavigator() {
         <Stack.Screen name="chat/[id]" options={{ animation: 'fade' }} />
         <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
         <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="voice" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="library" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="keys" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="import" options={{ animation: 'slide_from_right' }} />

@@ -93,11 +93,12 @@ export default function SettingsScreen() {
       </View>
       <Text testID="answers-help" style={s.caption}>{premium ? `Creativity applies to on-device, Claude, Gemini and Perplexity models; OpenAI models set their own. Faster keeps less of the conversation in mind (${engine.history} messages).` : 'The Free plan uses fixed settings. Premium unlocks these controls.'}</Text>
 
-      {!localOnly && <><SectionLabel testID="voice-section">Voice</SectionLabel><View style={s.group}>
+      <SectionLabel testID="voice-section">Voice</SectionLabel><View style={s.group}>
         <View style={s.stack}><Text style={s.rowLabel}>Speaking voice</Text><Segments testID="voice-segments" values={['Alloy', 'Ash', 'Coral', 'Sage']} index={VOICES.indexOf(prefs.voice)} onChange={n => setPrefs({ voice: VOICES[n] })} /></View>
         {toggle('hands-free-switch', 'Send when I stop talking', 'handsFree')}
+        {link('settings-offline-voice', 'Offline voice', 'Hear and speak on this phone', () => router.push('/voice'))}
       </View>
-      <Text testID="voice-help" style={s.caption}>Voice conversations and Read aloud are part of Premium and run on your own OpenAI API key, which OpenAI bills you for. Recordings are turned into text and are not saved. The voice is AI-generated.</Text></>}
+      <Text testID="voice-help" style={s.caption}>Voice conversations and Read aloud are part of Premium. They run on offline voice models on this phone, or on your own OpenAI API key, which OpenAI bills you for. The speaking voice above applies to OpenAI. Recordings are turned into text and are not saved. The voice is AI-generated.</Text>
 
       <SectionLabel testID="engine-section">On-device engine</SectionLabel>
       {!premium ? <><View style={s.group}>

@@ -19,7 +19,7 @@ async function failure(res: { json: () => Promise<any> }, fallback: string) {
 
 // Turns a recording into text.
 export async function transcribe(uri: string, access: VoiceAccess, signal?: AbortSignal) {
-  const res = await uploadForm(`${API_URL}/api/voice/transcribe`, { fields: { premium: String(access.premium) }, files: { file: web ? { uri, name: 'speech.webm' } : { uri, name: 'speech.m4a', mimeType: 'audio/mp4' } }, headers: headers(access), signal });
+  const res = await uploadForm(`${API_URL}/api/voice/transcribe`, { fields: { premium: String(access.premium) }, files: { file: web ? { uri, name: 'speech.webm' } : /\.wav$/i.test(uri) ? { uri, name: 'speech.wav', mimeType: 'audio/wav' } : { uri, name: 'speech.m4a', mimeType: 'audio/mp4' } }, headers: headers(access), signal });
   if (!res.ok) throw await failure(res, 'The recording could not be understood. Try again.');
   return String((await res.json()).text || '').trim();
 }
@@ -37,6 +37,11 @@ export async function speak(text: string, voice: Voice, access: VoiceAccess, sig
     await file.write(new Uint8Array(await res.arrayBuffer()));
     uri = file.uri; discard = () => { try { if (file.exists) file.delete(); } catch {} };
   }
+  await playAudio(uri, signal, discard);
+}
+
+// Plays a sound file, then discards it. Resolves when it has finished or was stopped.
+export async function playAudio(uri: string, signal: AbortSignal, discard: () => void) {
   if (signal.aborted) { discard(); return; }
   // Leaving recording mode sends the sound to the loudspeaker instead of the earpiece.
   await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});

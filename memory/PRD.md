@@ -154,3 +154,14 @@ User chose: build all three, powered by the user's OWN OpenAI key (not the Emerg
 - User decision (overrides review fix): code field is back on iPhone, labelled "promo code" (same codes, same `/api/plan/redeem`, weekly rotation unchanged: 320FREE valid until Mon Nov 23 2026 UTC, then BLKAIFREE99...). Paywall shows listed prices again when the store sends none. Invites remain hidden on iPhone. Apple 3.1.1 rejection risk was flagged to the user.
 - Emergent key still "not active" after user's recharge (checked Nov 21).
 - Promo code: `320FREE` (ACCESS_CODE_HASHES[0]) is now ALWAYS valid; the weekly code is accepted as well. Error text: "That promo code isn't valid."
+
+## Offline voice (Nov 27) — built, NOT verified on a device
+User asked: voice usable with only local models (no OpenAI key). Choices: hearing = BOTH (chat model listens itself via its audio file, else small listening model); speaking = imported voice model. Still Premium only.
+- New deps: `whisper.rn` 0.7.4 (native, new pod; its framework links only system frameworks), `buffer` (needed by whisper.rn JS). iOS JS bundle verified with `expo export:embed`. Native compile + runtime NOT verified.
+- `src/voice/offline.ts` (+ `.web.ts` stub): `listenOffline` (whisper.rn), `speakOffline` (llama.rn TTS: separate context + `initVocoder`, sentence pieces -> WAV -> expo-audio), `releaseOfflineVoice`, flags `canHearWithModel`, `canHearWithListeningModel` (iOS only: needs WAV recording), `canSpeakOffline`.
+- `src/local/runtime.ts`: `ensureLoaded`, `localListen(model, audioFile, wavUri, tuning)` (initMultimodal + `input_audio` transcription prompt).
+- `src/local/library.tsx`: `voice` parts `{listen, audio, voice, vocoder}` + `setVoicePart`. `model-files`: `listening` flag (.bin, GGML magic) on import/download.
+- `app/voice.tsx` (Settings > Voice > Offline voice, or the "Set up voice" sheet): download listening model (whisper base q5_1, 60 MB), download a voice (OuteTTS 1.0 0.6B Q4_K_M + codec q4_k_m, 446 MB, BricksDisplay repo), import/replace/remove per slot.
+- `voice-mode.tsx` is engine-agnostic (`engines: {hear, speak|null, hearsOnline}`); iPhone records 16 kHz mono WAV (also sent to OpenAI as wav). Chat screen `voiceEngines()`: offline chat prefers phone models, cloud chat prefers OpenAI key; falls back to the other; no hearing -> `voice-key-sheet` (now "Set up voice"); no speaking -> text reply only. Voice button + Read aloud now also shown in on-device-only mode.
+- Known limits: Android cannot listen offline; voice model + chat model + listening model share memory (memory entitlements are off); llama.rn TTS is marked experimental upstream; voice models needing a phonemizer or a reference voice are refused with a message.
+- User skipped both keys again: EXPO_PUBLIC_REVENUECAT_IOS_API_KEY still a Test Store key; no TEST_OPENAI_API_KEY, so real OpenAI voice/picture output still untested.

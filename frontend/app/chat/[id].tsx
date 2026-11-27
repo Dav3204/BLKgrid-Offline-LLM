@@ -21,8 +21,10 @@ import { Attachment, MAX_IMAGES, composeMessage, pickImage, pickTextFile } from 
 import { tap } from '@/src/haptics';
 import { getProviderKey } from '@/src/cloud-keys';
 import { deviceImageBase64, pictureUri } from '@/src/chat/device-images';
-import { VoiceMode } from '@/src/voice/voice-mode';
-import { VoiceAccess, speak } from '@/src/voice/speech';
+import { VoiceEngines, VoiceMode } from '@/src/voice/voice-mode';
+import { speak, transcribe } from '@/src/voice/speech';
+import { canHearWithListeningModel, canHearWithModel, canSpeakOffline, listenOffline, releaseOfflineVoice, speakOffline } from '@/src/voice/offline';
+import { localListen } from '@/src/local/runtime';
 
 const ideas = [
   { title: 'Plan something', detail: 'a trip, a week or a project', draft: 'Help me plan ' },
@@ -46,7 +48,7 @@ function ChatScreen({ id }: { id: string }) {
   const [input, setInput] = useState(''); const [menu, setMenu] = useState(false); const [outOfCredits, setOutOfCredits] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]); const [attachMenu, setAttachMenu] = useState(false); const [attachError, setAttachError] = useState('');
   const [consent, setConsent] = useState<null | (() => void)>(null); const consented = useRef(false);
-  const [voice, setVoice] = useState<VoiceAccess | null>(null); const [needKey, setNeedKey] = useState(false); const [speakingId, setSpeakingId] = useState<string | null>(null); const speech = useRef<AbortController | null>(null);
+  const [voice, setVoice] = useState<VoiceEngines | null>(null); const [needKey, setNeedKey] = useState(false); const [speakingId, setSpeakingId] = useState<string | null>(null); const speech = useRef<AbortController | null>(null);
   const list = useRef<FlatList<ChatMessage>>(null); const field = useRef<React.ComponentRef<typeof TextInput>>(null); const atBottom = useRef(true);
   const model = models?.find(m => m.id === chat.modelId); const localModel = library.models.find(m => m.id === chat.modelId);
   const modelName = chat.local ? localModel?.name || 'Choose a model' : model?.name || (models || localOnly ? 'Choose a model' : 'Loading');
@@ -110,21 +112,36 @@ function ChatScreen({ id }: { id: string }) {
     if (chat.cid && engine !== (chat.local ? 'on_device' : 'cloud')) { setPrefs({ modelId, engine }); open('new'); return; }
     await chat.changeModel(modelId, engine);
   };
-  // Voice and Read aloud are part of Premium and run on the user's own OpenAI key.
-  const voiceAccess = async (): Promise<VoiceAccess | null> => {
-    if (!token || !user) return null;
+  // Voice and Read aloud are part of Premium. They run on the user's own OpenAI key, or on voice models
+  // stored on the phone. Offline chats use the phone's models first, so nothing leaves the device.
+  const voiceEngines = async () => {
     if (!premium) { router.push('/paywall'); return null; }
-    const key = await getProviderKey(user.user_id, 'openai');
-    if (!key) { setNeedKey(true); return null; }
-    return { token, key, premium };
+    const key = token && user ? await getProviderKey(user.user_id, 'openai').catch(() => null) : null;
+    const access = token && key ? { token, key, premium } : null;
+    const parts = library.voice;
+    const own = chat.local && canHearWithModel && localModel && parts.audio ? { model: localModel, audio: parts.audio } : null;
+    const backup = canHearWithListeningModel ? parts.listen : undefined;
+    const online = { hear: access ? (uri: string, signal: AbortSignal) => transcribe(uri, access, signal) : null, speak: access ? (text: string, signal: AbortSignal) => speak(text, prefs.voice, access, signal) : null };
+    const offline = {
+      hear: own || backup ? async (uri: string, signal: AbortSignal) => {
+        // A chat model that understands sound listens itself; the listening model covers the ones that can't.
+        if (own) { try { return await localListen(own.model, own.audio, uri, prefs); } catch (e) { if (!backup) throw e; } }
+        return listenOffline(backup!, uri, signal);
+      } : null,
+      speak: canSpeakOffline && parts.voice && parts.vocoder ? (text: string, signal: AbortSignal) => speakOffline(text, parts.voice!, parts.vocoder!, signal) : null,
+    };
+    const [first, second] = chat.local ? [offline, online] : [online, offline];
+    const hear = first.hear || second.hear; const speakWith = first.speak || second.speak;
+    return { hear, speak: speakWith, hearsOnline: !!hear && hear === online.hear, online: (!!hear && hear === online.hear) || (!!speakWith && speakWith === online.speak) };
   };
   const stopSpeech = () => { speech.current?.abort(); speech.current = null; setSpeakingId(null); };
   useEffect(() => () => speech.current?.abort(), []);
   const readAloud = async (message: ChatMessage) => {
     const again = speakingId === message.id; stopSpeech(); if (again) return;
-    const access = await voiceAccess(); if (!access) return;
+    const engines = await voiceEngines(); if (!engines) return;
+    if (!engines.speak) { setNeedKey(true); return; }
     const current = new AbortController(); speech.current = current; setSpeakingId(message.id);
-    try { await speak(message.content, prefs.voice, access, current.signal); }
+    try { await engines.speak(message.content, current.signal); }
     catch (e: any) { if (!current.signal.aborted) chat.setError(e?.message || 'This could not be read aloud.'); }
     finally { if (speech.current === current) { speech.current = null; setSpeakingId(null); } }
   };
@@ -132,9 +149,11 @@ function ChatScreen({ id }: { id: string }) {
     tap();
     if (blocker) { blocker.go(); return; }
     if (!ready || !chat.loaded) return;
-    const access = await voiceAccess(); if (!access) return;
-    if (!prefs.aiConsent && !consented.current) { setConsent(() => () => { void openVoice(); }); return; }
-    stopSpeech(); setVoice(access);
+    const engines = await voiceEngines(); if (!engines) return;
+    const hear = engines.hear; if (!hear) { setNeedKey(true); return; }
+    // Ask first whenever anything would be sent to an outside AI company.
+    if ((!chat.local || engines.online) && !prefs.aiConsent && !consented.current) { setConsent(() => () => { void openVoice(); }); return; }
+    stopSpeech(); setVoice({ hear, speak: engines.speak, hearsOnline: engines.hearsOnline });
   };
   // What was said goes into this chat like a typed message; the reply's text comes back to be spoken.
   const say = async (text: string) => { atBottom.current = true; return await chat.send(text) ? chat.lastReply.current : null; };
@@ -143,7 +162,7 @@ function ChatScreen({ id }: { id: string }) {
     if (!data) { setAttachError('This picture is no longer on this device.'); return; }
     setAttachError(''); setAttachments([{ id: `edit-${Date.now()}`, kind: 'image', name: 'Picture to edit', uri: pictureUri(data), base64: data }]); field.current?.focus();
   };
-  const canTalk = !localOnly && !imageModel && !input.trim() && !attachments.length && !chat.streaming && !chat.loading;
+  const canTalk = !imageModel && !input.trim() && !attachments.length && !chat.streaming && !chat.loading;
   function switchToFree() { if (chat.cid && chat.local) { setPrefs({ modelId: FREE_MODEL, engine: 'cloud' }); open('new'); } else void chat.changeModel(FREE_MODEL, 'cloud'); }
   const setup = !chat.messages.length && (cloudLocked || noLocalModel);
   return <View testID="chat-screen" style={s.root}>
@@ -168,7 +187,7 @@ function ChatScreen({ id }: { id: string }) {
           <Text testID="chat-empty-description" style={s.emptyBody}>{chat.local ? 'This conversation stays on your device.' : model?.kind === 'search' ? 'Answers from the live web, with sources.' : 'Ask anything.'}</Text>
           {prefs.suggestions && model?.kind !== 'image' && <View testID="chat-ideas" style={s.ideas}>{ideas.map((idea, i) => <Pressable key={idea.title} testID={`chat-idea-${i}`} accessibilityRole="button" style={({ pressed }) => [s.ideaWrap, pressed && s.pressed]} onPress={() => { tap(); setInput(idea.draft); field.current?.focus(); }}><Glass style={s.idea}><Text style={s.ideaTitle}>{idea.title}</Text><Text style={s.ideaDetail} numberOfLines={2}>{idea.detail}</Text></Glass></Pressable>)}</View>}
         </>}
-      </ScrollView> : <FlatList ref={list} style={s.flex} data={chat.messages} keyExtractor={m => m.id} testID="message-list" contentContainerStyle={s.listContent} showsVerticalScrollIndicator={false} onScroll={e => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; atBottom.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 100; }} scrollEventThrottle={64} onContentSizeChange={() => { if (atBottom.current) list.current?.scrollToEnd({ animated: false }); }} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" extraData={speakingId} renderItem={({ item }) => <MessageRow onEditImage={editImage} onSpeak={localOnly ? undefined : readAloud} speaking={speakingId === item.id} message={item} textSize={prefs.textSize} working={chat.streaming && item.id === last?.id && item.role === 'assistant'} onRegenerate={item.id === last?.id && item.role === 'assistant' && !chat.streaming && ready ? () => { atBottom.current = true; void chat.regenerate(); } : undefined} />} />}
+      </ScrollView> : <FlatList ref={list} style={s.flex} data={chat.messages} keyExtractor={m => m.id} testID="message-list" contentContainerStyle={s.listContent} showsVerticalScrollIndicator={false} onScroll={e => { const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent; atBottom.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 100; }} scrollEventThrottle={64} onContentSizeChange={() => { if (atBottom.current) list.current?.scrollToEnd({ animated: false }); }} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" extraData={speakingId} renderItem={({ item }) => <MessageRow onEditImage={editImage} onSpeak={readAloud} speaking={speakingId === item.id} message={item} textSize={prefs.textSize} working={chat.streaming && item.id === last?.id && item.role === 'assistant'} onRegenerate={item.id === last?.id && item.role === 'assistant' && !chat.streaming && ready ? () => { atBottom.current = true; void chat.regenerate(); } : undefined} />} />}
       <View style={s.notices}>
         {blocked && <Notice testID="chat-offline-unavailable" text={offlineUnavailableReason} />}
         {!!chat.error && <Notice testID="chat-error" text={chat.error} error />}
@@ -194,15 +213,16 @@ function ChatScreen({ id }: { id: string }) {
       <Pressable testID="attach-photo" accessibilityRole="button" style={({ pressed }) => [s.attachRow, pressed && s.pressed]} onPress={() => { void attach('image'); }}><Icon name="image-outline" sf="photo" size={20} /><View style={s.flex}><Text style={s.secondaryText}>Picture</Text><Text style={s.attachHint}>From your photos. Shown to the model for this reply only, not saved.</Text></View></Pressable>
       <Pressable testID="attach-file" accessibilityRole="button" style={({ pressed }) => [s.attachRow, pressed && s.pressed]} onPress={() => { void attach('file'); }}><Icon name="document-text-outline" sf="doc.text" size={20} /><View style={s.flex}><Text style={s.secondaryText}>File</Text><Text style={s.attachHint}>Text files up to 200 KB, such as notes, CSV or code. Works offline too.</Text></View></Pressable>
     </Sheet>
-    <VoiceMode access={voice} voice={prefs.voice} handsFree={prefs.handsFree} modelName={modelName} onSay={say} onStopReply={chat.stop} onClose={() => setVoice(null)} />
+    <VoiceMode engines={voice} handsFree={prefs.handsFree} modelName={modelName} onSay={say} onStopReply={chat.stop} onClose={() => { setVoice(null); void releaseOfflineVoice(); }} />
     <Sheet testID="ai-consent-sheet" visible={!!consent} title="Sharing with AI companies" onClose={() => setConsent(null)}>
       <Text testID="ai-consent-text" style={s.sheetText}>Cloud and built-in models are run by other companies. When you use one, your messages, attached pictures and files, custom instructions and recent conversation are sent to the company that runs it (OpenAI, Google, Anthropic or Perplexity) so it can answer. Voice recordings go to OpenAI to be turned into text. Offline models never send anything.</Text>
       <Pressable testID="ai-consent-agree" accessibilityRole="button" style={({ pressed }) => [s.primary, pressed && s.pressed]} onPress={() => { const next = consent; setPrefs({ aiConsent: true }); consented.current = true; setConsent(null); next?.(); }}><Text style={s.primaryText}>Allow and continue</Text></Pressable>
       <Pressable testID="ai-consent-decline" accessibilityRole="button" style={({ pressed }) => [s.secondary, pressed && s.pressed]} onPress={() => setConsent(null)}><Text style={s.secondaryText}>Not now</Text></Pressable>
     </Sheet>
-    <Sheet testID="voice-key-sheet" visible={needKey} title="Add your OpenAI key" onClose={() => setNeedKey(false)}>
-      <Text testID="voice-key-text" style={s.sheetText}>Voice conversations and Read aloud run on your own OpenAI API key. OpenAI bills you directly for what you use. Your key stays on this phone.</Text>
-      <Pressable testID="voice-key-add" accessibilityRole="button" style={({ pressed }) => [s.primary, pressed && s.pressed]} onPress={() => { setNeedKey(false); router.push('/keys'); }}><Text style={s.primaryText}>Add API key</Text></Pressable>
+    <Sheet testID="voice-key-sheet" visible={needKey} title="Set up voice" onClose={() => setNeedKey(false)}>
+      <Text testID="voice-key-text" style={s.sheetText}>Voice needs a way to hear you and to speak. Use offline voice models that run on this phone, with no key and nothing sent anywhere{localOnly ? '.' : ', or add your own OpenAI API key, which OpenAI bills you for. Your key stays on this phone.'}</Text>
+      <Pressable testID="voice-offline-setup" accessibilityRole="button" style={({ pressed }) => [s.primary, pressed && s.pressed]} onPress={() => { setNeedKey(false); router.push('/voice'); }}><Text style={s.primaryText}>Set up offline voice</Text></Pressable>
+      {!localOnly && <Pressable testID="voice-key-add" accessibilityRole="button" style={({ pressed }) => [s.secondary, pressed && s.pressed]} onPress={() => { setNeedKey(false); router.push('/keys'); }}><Text style={s.secondaryText}>Add OpenAI key</Text></Pressable>}
     </Sheet>
     <Sheet testID="out-of-credits-sheet" visible={outOfCredits} title="You’ve used today’s free messages" onClose={() => setOutOfCredits(false)}>
       <Text testID="out-of-credits-text" style={s.sheetText}>Your {credits?.free_limit ?? 20} free messages come back at {resetLabel(credits?.resets_at)}. Upgrade to Premium for no daily limit and full-speed replies.</Text>

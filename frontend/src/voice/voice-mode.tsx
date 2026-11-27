@@ -1,14 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { RecordingPresets, getRecordingPermissionsAsync, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
+import { AudioQuality, IOSOutputFormat, RecordingPresets, getRecordingPermissionsAsync, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { makeStyles, useTheme } from '@/src/theme';
 import { Icon, IconButton, Orb } from '@/src/components/ui';
 import { tap } from '@/src/haptics';
-import { Voice, VoiceAccess, speak, transcribe } from './speech';
 
 type Phase = 'checking' | 'permission' | 'blocked' | 'idle' | 'listening' | 'thinking' | 'speaking';
-type Props = { access: VoiceAccess | null; voice: Voice; handsFree: boolean; modelName: string; onSay: (text: string) => Promise<string | null>; onStopReply: () => void; onClose: () => void };
+// How this conversation hears and speaks: with the user's OpenAI key, or with models on the phone.
+export type VoiceEngines = { hear: (uri: string, signal: AbortSignal) => Promise<string>; speak: ((text: string, signal: AbortSignal) => Promise<void>) | null; hearsOnline: boolean };
+type Props = { engines: VoiceEngines | null; handsFree: boolean; modelName: string; onSay: (text: string) => Promise<string | null>; onStopReply: () => void; onClose: () => void };
+// iPhone records plain 16 kHz sound, the form on-device listening models need. Other platforms keep their usual format.
+const RECORDING = Platform.OS !== 'ios' ? RecordingPresets.HIGH_QUALITY : { ...RecordingPresets.HIGH_QUALITY, extension: '.wav', sampleRate: 16000, numberOfChannels: 1, bitRate: 256000, ios: { extension: '.wav', outputFormat: IOSOutputFormat.LINEARPCM, audioQuality: AudioQuality.HIGH, sampleRate: 16000, linearPCMBitDepth: 16, linearPCMIsBigEndian: false, linearPCMIsFloat: false } };
 
 const SPEECH_LEVEL = -38; // dB; louder than this counts as talking
 const PAUSE_MS = 1500; const WAIT_MS = 15000; const MAX_MS = 60000;
@@ -16,12 +19,12 @@ const status: Record<Phase, string> = { checking: '', permission: 'Talk with you
 
 // Full-screen conversation: you talk, the chat's model answers, and the answer is spoken back.
 export function VoiceMode(props: Props) {
-  return <Modal visible={!!props.access} animationType="fade" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={props.onClose}>{props.access && <VoiceSession {...props} access={props.access} />}</Modal>;
+  return <Modal visible={!!props.engines} animationType="fade" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={props.onClose}>{props.engines && <VoiceSession {...props} engines={props.engines} />}</Modal>;
 }
 
-function VoiceSession({ access, voice, handsFree, modelName, onSay, onStopReply, onClose }: Props & { access: VoiceAccess }) {
+function VoiceSession({ engines, handsFree, modelName, onSay, onStopReply, onClose }: Props & { engines: VoiceEngines }) {
   const s = useStyles(); const { colors } = useTheme(); const insets = useSafeAreaInsets();
-  const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
+  const recorder = useAudioRecorder({ ...RECORDING, isMeteringEnabled: true });
   const level = useAudioRecorderState(recorder, 150);
   const [phase, setPhaseState] = useState<Phase>('checking'); const phaseRef = useRef<Phase>('checking');
   const [heard, setHeard] = useState(''); const [reply, setReply] = useState(''); const [note, setNote] = useState('');
@@ -45,13 +48,16 @@ function VoiceSession({ access, voice, handsFree, modelName, onSay, onStopReply,
     try {
       await recorder.stop(); const uri = recorder.uri;
       if (!uri) throw new Error('Nothing was recorded. Tap to try again.');
-      const text = await transcribe(uri, access, current.signal); if (current.signal.aborted) return;
+      const text = await engines.hear(uri, current.signal); if (current.signal.aborted) return;
       if (!text) { setPhase('idle'); setNote('I didn’t catch that. Tap to try again.'); return; }
       setHeard(text); setReply('');
       const answer = await onSay(text); if (current.signal.aborted) return;
       if (!answer) { setPhase('idle'); setNote('No reply came back. Close voice to see what went wrong.'); return; }
-      setReply(answer); setPhase('speaking');
-      await speak(answer, voice, access, current.signal); if (current.signal.aborted) return;
+      setReply(answer);
+      // With nothing to speak with, the answer stays on screen to read.
+      if (!engines.speak) { setPhase('idle'); return; }
+      setPhase('speaking');
+      await engines.speak(answer, current.signal); if (current.signal.aborted) return;
       if (handsFree) await listen(); else setPhase('idle');
     } catch (e: any) { if (!current.signal.aborted) { setPhase('idle'); setNote(e?.message || 'Something went wrong. Tap to try again.'); } }
   };
@@ -93,7 +99,7 @@ function VoiceSession({ access, voice, handsFree, modelName, onSay, onStopReply,
     <View style={s.center}>
       <Orb testID="voice-orb" size={132} pulse={active} />
       <Text testID="voice-status" accessibilityLiveRegion="polite" style={s.status}>{status[phase]}</Text>
-      {phase === 'permission' && <Text testID="voice-permission-text" style={s.body}>BLKgrid needs the microphone to hear you. Your voice is sent to OpenAI with your own key to be turned into text. Recordings aren’t saved.</Text>}
+      {phase === 'permission' && <Text testID="voice-permission-text" style={s.body}>{engines.hearsOnline ? 'BLKgrid needs the microphone to hear you. Your voice is sent to OpenAI with your own key to be turned into text. Recordings aren’t saved.' : 'BLKgrid needs the microphone to hear you. Your voice is turned into text on this phone and isn’t sent anywhere. Recordings aren’t saved.'}</Text>}
       {phase === 'blocked' && <Text testID="voice-blocked-text" style={s.body}>{Platform.OS === 'web' ? 'Allow the microphone for this site in your browser, then open voice again.' : 'The microphone is turned off for BLKgrid in your phone’s settings. Turn it on to talk, or close this and keep typing.'}</Text>}
       {!!note && <Text testID="voice-note" style={s.note}>{note}</Text>}
       {!!heard && phase !== 'permission' && phase !== 'blocked' && <Text testID="voice-heard" style={s.heard} numberOfLines={3}>{heard}</Text>}
