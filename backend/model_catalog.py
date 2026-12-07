@@ -3,8 +3,8 @@ from fastapi import HTTPException
 
 # Built-in models need no user key; free accounts get a daily allowance of them.
 MODELS = [
-    dict(id="blk-lite-gpt", name="GPT Lite", vendor="OpenAI", kind="chat", description="A light version of ChatGPT", cloud_provider="openai", cloud_model="gpt-5-nano", builtin=True),
-    dict(id="blk-lite-gemini", name="Gemini Lite", vendor="Google", kind="chat", description="A light version of Gemini", cloud_provider="gemini", cloud_model="gemini-2.5-flash", builtin=True),
+    dict(id="blk-lite-gpt", name="GPT Mini", vendor="OpenAI", kind="chat", description="A small, quick GPT model", cloud_provider="openai", cloud_model="gpt-5-nano", builtin=True),
+    dict(id="blk-lite-gemini", name="Gemini Flash", vendor="Google", kind="chat", description="A small, quick Gemini model", cloud_provider="gemini", cloud_model="gemini-2.5-flash", builtin=True),
     dict(id="gpt-5.4-mini", name="GPT 5.4 mini", vendor="OpenAI", kind="chat", description="Quick, thoughtful everyday help", cloud_provider="openai", cloud_model="gpt-5.4-mini"),
     dict(id="gpt-5.4", name="GPT 5.4", vendor="OpenAI", kind="chat", description="Reasoning, writing and complex ideas", cloud_provider="openai", cloud_model="gpt-5.4"),
     dict(id="gemini-flash", name="Gemini Flash", vendor="Google", kind="chat", description="Fast answers with a fresh perspective", cloud_provider="gemini", cloud_model="gemini-3-flash-preview"),

@@ -20,7 +20,7 @@ const plans: { id: PlanId; title: string; price: string; per: string; note: stri
   { id: 'annual', title: 'Yearly', price: '$130', per: 'per year', note: 'About $10.83 a month, billed once a year. Cancel any time.', badge: 'Save 28%' },
   { id: 'lifetime', title: 'Lifetime', price: '$300', per: 'one time', note: 'Pay once and keep Premium. No renewals.' },
 ];
-const free = ['GPT Lite and Gemini Lite', '20 messages a day', 'Slower replies', 'Two small offline models, at reduced speed', 'Stops when you leave the app'];
+const free = ['GPT Mini and Gemini Flash', '20 messages a day', 'Slower replies', 'Two small offline models, at reduced speed', 'Stops when you leave the app'];
 const premiumLines = ['No daily message limit on the built-in lite models', 'Full-speed replies', 'Larger offline models at full speed, and importing your own model files', 'Connect your own OpenAI, Anthropic, Gemini and Perplexity keys, or any other compatible model service (their usage fees are billed to you by that company and are not included)', 'Replies keep going in the background', 'Every performance control'];
 // Apple requires Premium on iPhone to be sold only through the App Store, at the prices the store sends.
 const IOS = Platform.OS === 'ios';

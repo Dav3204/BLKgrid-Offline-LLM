@@ -51,13 +51,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithGoogle = useCallback(async () => {
     setError(null);
-    const redirect = Platform.OS === 'web' ? `${window.location.origin}/` : Linking.createURL('');
+    // On a phone, Google returns to our own https page first, which then hands the result to the app.
+    const appUrl = Linking.createURL('/');
+    const redirect = Platform.OS === 'web' ? `${window.location.origin}/` : `${API_URL}/api/auth/return?to=${encodeURIComponent(appUrl)}`;
     const url = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirect)}`;
     if (Platform.OS === 'web') { window.location.assign(url); return; }
     let captured: string | null = null;
     const listener = Linking.addEventListener('url', event => { captured = event.url; });
     try {
-      const result = await WebBrowser.openAuthSessionAsync(url, redirect);
+      const result = await WebBrowser.openAuthSessionAsync(url, appUrl);
       const callback = result.type === 'success' ? result.url : captured || await Linking.getInitialURL();
       await processCallback(callback);
     } finally { listener.remove(); }

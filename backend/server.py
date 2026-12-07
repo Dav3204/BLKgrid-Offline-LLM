@@ -33,13 +33,16 @@ from push import register_push_routes, safe_push
 from paypal import register_paypal_routes
 from media import register_media_routes
 from account import register_account_routes
+from clerk_auth import clerk_router, require_user
+from starlette.requests import Request as ClerkRequest
 from vault import CONV_FIELDS, MSG_FIELDS, seal, seal_fields, unseal_fields
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 client = AsyncIOMotorClient(os.environ["MONGO_URL"])
 db = client[os.environ["DB_NAME"]]
-APPLE_AUDIENCES = [s.strip() for s in os.getenv("APPLE_AUDIENCES", "").split(",") if s.strip()]
+# The app's own bundle id and Expo Go are always accepted, whatever the environment provides.
+APPLE_AUDIENCES = sorted({"com.emergent.aiiosstudio.wawdyk", "host.exp.Exponent", *[s.strip() for s in os.getenv("APPLE_AUDIENCES", "").split(",") if s.strip()]})
 app = FastAPI()
 api = APIRouter(prefix="/api")
 
@@ -224,6 +227,27 @@ async def auth_guest(body: GuestBody):
     user_id = str(uuid.uuid4())
     await db.users.insert_one({"user_id": user_id, "apple_sub": f"guest-{user_id}", "name": body.name, "auth_provider": "guest", "created_at": now()})
     return AuthResponse(session_token=await create_session(user_id), user_id=user_id)
+
+
+@api.post("/auth/clerk", response_model=AuthResponse)
+async def auth_clerk(request: ClerkRequest):
+    """Phone sign-in: a verified Clerk session is swapped for this app's own session."""
+    identity = require_user(request)
+    user = await db.users.find_one({"auth_provider": "clerk_phone", "external_id": identity["user_id"]}, {"_id": 0})
+    if not user:
+        user = {"user_id": str(uuid.uuid4()), "external_id": identity["user_id"], "name": "Phone account", "auth_provider": "clerk_phone", "created_at": now()}
+        await db.users.insert_one({**user})
+    return AuthResponse(session_token=await create_session(user["user_id"]), user_id=user["user_id"])
+
+
+@api.get("/auth/return")
+async def auth_return(to: str):
+    """Google sign-in comes back here over https, then this page hands the result to the app."""
+    from fastapi.responses import HTMLResponse
+    if not re.fullmatch(r"(blkgrid|exp|exps)://[^\s\"'<>\\]*", to):
+        raise HTTPException(400, "Unknown return address")
+    page = '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:-apple-system,sans-serif;background:#000;color:#fff;padding:32px"><p>Returning to BLKgrid…</p><p><a id="open" style="color:#fff">Tap here if nothing happens</a></p><script>var to=%s;var q=new URLSearchParams(location.search);q.delete("to");var s=q.toString();var url=to+(s?(to.indexOf("?")<0?"?":"&")+s:"")+location.hash;document.getElementById("open").href=url;location.replace(url);</script>' % json.dumps(to)
+    return HTMLResponse(page, headers={"Cache-Control": "no-store"})
 
 
 @api.post("/auth/session", response_model=SessionResponse)
@@ -446,8 +470,8 @@ async def redeem(body: CodeBody, authorization: Optional[str] = Header(None)):
             raise HTTPException(400, "This invite isn't valid or has already been used up.")
     else:
         digest = await asyncio.to_thread(hashlib.scrypt, code.encode(), salt=b"blkgrid/access-code/v1", n=2**14, r=8, p=1, dklen=32)
-        # The original promo code always works; the other codes still take turns by week.
-        if not (hmac.compare_digest(digest.hex(), ACCESS_CODE_HASHES[0]) or hmac.compare_digest(digest.hex(), weekly_hash())):
+        # Every promo code works at any time.
+        if not any(hmac.compare_digest(digest.hex(), known) for known in ACCESS_CODE_HASHES):
             raise HTTPException(400, "That promo code isn't valid.")
     await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"access_code": True, "access_code_at": now()}})
     return {"access_code": True}

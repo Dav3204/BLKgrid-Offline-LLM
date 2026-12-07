@@ -1,4 +1,5 @@
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
+import { createDownloadResumable } from 'expo-file-system/legacy';
 import type { DocumentPickerAsset } from 'expo-document-picker';
 import { LocalModel, validateGGUF, validateListeningModel } from './types';
 
@@ -27,13 +28,18 @@ export async function downloadModelFile(url: string, fileName: string, expectedB
   dir.create({ idempotent: true, intermediates: true });
   const destination = new File(dir, `${id}.${listening ? 'bin' : 'gguf'}`);
   let total = 0;
-  const task = File.createDownloadTask(url, destination, { signal, onProgress: ({ bytesWritten, totalBytes }) => { if (totalBytes > 0) total = totalBytes; onProgress(bytesWritten, totalBytes > 0 ? totalBytes : expectedBytes); } });
+  // The long-established downloader: it streams straight to disk and reports progress.
+  const task = createDownloadResumable(url, destination.uri, {}, ({ totalBytesWritten, totalBytesExpectedToWrite }) => { if (totalBytesExpectedToWrite > 0) total = totalBytesExpectedToWrite; onProgress(totalBytesWritten, totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : expectedBytes); });
+  const cancel = () => { task.cancelAsync().catch(() => {}); };
+  signal.addEventListener('abort', cancel);
   try {
-    if (!await task.downloadAsync()) throw new Error('The download was incomplete. Please try again.');
+    const result = await task.downloadAsync();
+    if (signal.aborted) throw new Error('Download cancelled.');
+    if (!result || result.status < 200 || result.status >= 300) throw new Error('The download was incomplete. Please try again.');
     const size = destination.size || 0;
     const handle = destination.open(FileMode.ReadOnly);
     try { (listening ? validateListeningModel : validateGGUF)(fileName, await handle.readBytes(24), size); } finally { handle.close(); }
     if (total > 0 && size !== total) throw new Error('The download was incomplete. Please try again.');
     return { id, name: clean(fileName), fileName, uri: destination.uri, size, importedAt: new Date().toISOString() };
-  } catch (error) { if (destination.exists) destination.delete(); throw error; }
+  } catch (error) { if (destination.exists) destination.delete(); throw error; } finally { signal.removeEventListener('abort', cancel); }
 }

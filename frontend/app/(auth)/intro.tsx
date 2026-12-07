@@ -4,13 +4,14 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeStyles } from '@/src/theme';
 import { usePrefs } from '@/src/state/prefs';
-import { Glass, Icon, IconProps, Orb } from '@/src/components/ui';
+import { Glass, Icon, IconProps } from '@/src/components/ui';
 import { tap } from '@/src/haptics';
+import { IntroDemo } from '@/src/components/intro-demo';
 
 const pages: { title: string; body: string; icon?: IconProps['name']; sf?: string }[] = [
   { title: 'Meet BLKgrid.', body: 'A calm, private place to ask, write and think with AI.' },
   { title: 'Runs on your phone.', body: 'Download an open model once and chat offline. Nothing leaves your device.', icon: 'phone-portrait-outline', sf: 'iphone' },
-  { title: 'Your keys, your cloud.', body: 'Two built-in lite models are free every day. With Premium you can also connect your own OpenAI, Anthropic, Gemini or Perplexity key, billed to you by that company.', icon: 'key-outline', sf: 'key' },
+  { title: 'Your keys, your cloud.', body: 'Two built-in models, GPT Mini and Gemini Flash, are free every day. With Premium you can also connect your own OpenAI, Anthropic, Gemini or Perplexity key, billed to you by that company.', icon: 'key-outline', sf: 'key' },
 ];
 
 // Shown once, the first time the app is opened.
@@ -24,7 +25,7 @@ export default function Intro() {
     <View style={s.top}><Pressable testID="intro-skip" accessibilityRole="button" style={s.skip} onPress={finish}><Text style={s.skipText}>Skip</Text></Pressable></View>
     <ScrollView ref={scroll} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onScroll={onScroll} scrollEventThrottle={32} style={s.flex}>
       {pages.map((item, i) => <View key={item.title} testID={`intro-page-${i}`} style={[s.page, { width }]}>
-        {item.icon ? <Glass style={s.badge}><Icon name={item.icon} sf={item.sf!} size={34} /></Glass> : <Orb size={88} />}
+        {item.icon ? <Glass style={s.badge}><Icon name={item.icon} sf={item.sf!} size={34} /></Glass> : <IntroDemo />}
         <Text style={s.title}>{item.title}</Text><Text style={s.body}>{item.body}</Text>
       </View>)}
     </ScrollView>
