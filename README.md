@@ -1,47 +1,69 @@
-# BLKgrid
+<p align="center"><img src="screenshots/icon.jpg" width="120" alt="BLKgrid app icon"></p>
 
-**Your AI, on your iPhone. Offline.**
+<h1 align="center">BLKgrid</h1>
 
-BLKgrid is an iPhone app that runs large language models (LLMs) directly on your device. It has a familiar ChatGPT-style interface, voice chat, personal memory and a built-in browser. Download a model from Hugging Face, load it, and start chatting.
+<p align="center"><b>Run AI on your iPhone.</b><br>Download a model once, then chat with no internet.</p>
 
-`Version 1.0.4` · `iPhone only`
+<p align="center"><code>Version 1.0.4</code> · <code>iPhone only</code></p>
 
-## Features
+BLKgrid runs large language models (LLMs) directly on your iPhone, in a familiar ChatGPT-style interface. Chat by text or voice, keep useful details in memory, and go online only when you choose to.
 
-- **On-device AI:** Models run on your iPhone, so you can chat without an internet connection once a model is downloaded.
-- **Hugging Face downloads:** Get LLMs from Hugging Face and load them straight onto your phone.
-- **Text and voice chat:** Type your message or talk out loud.
-- **Memory:** BLKgrid remembers personal context, so you don't have to repeat yourself.
-- **Built-in browser:** Go online and browse the web without leaving the app.
-- **Familiar design:** A clean, ChatGPT-style chat interface.
+<p align="center">
+  <img src="screenshots/home.jpg" width="30%" alt="Chat home screen">
+  <img src="screenshots/models.jpg" width="30%" alt="Offline models screen">
+  <img src="screenshots/voice.jpg" width="30%" alt="Voice chat screen">
+</p>
+
+## Offline models
+
+- Download models from Hugging Face, or import a model file you already have.
+- Run models such as Qwen 2.5 0.5B, Llama 3.2 1B and Llama 3.1 8B. Larger models need more storage and memory.
+- See suggestions that fit your phone's memory.
+
+## Voice (Premium)
+
+Voice conversations and Read aloud run on offline voice models on your phone, once downloaded. You can also use your own OpenAI API key, which OpenAI bills you for and which needs a connection.
+
+## Browser
+
+Search with DuckDuckGo (no key needed), save your favorite sites and bring a web page into any chat, including chats with on-device models. Browsing needs internet. The app does no automatic background searches or website actions.
+
+## Memory
+
+BLKgrid can remember your preferences and projects across chats, with up to 60 saved details stored encrypted on your device. Sensitive details are filtered out. You can turn memory off or forget everything. In cloud chats, selected memories are sent to your chosen AI provider.
+
+<p align="center">
+  <img src="screenshots/browser.jpg" width="30%" alt="Built-in browser">
+  <img src="screenshots/memory.jpg" width="30%" alt="Memory screen">
+  <img src="screenshots/attachments.jpg" width="30%" alt="Add to message menu">
+</p>
+
+## More
+
+- **Attachments:** Add web pages, up to 20 pictures, or text files. Only a limited excerpt of a text file is read, and ZIP files aren't supported.
+- **Cloud models:** Add your own API keys to use cloud AI such as OpenAI, Claude, Gemini or Perplexity.
+- **Import and export:** Bring in chats from ChatGPT, Claude, Gemini and others, and export your data.
+- **Make it yours:** Custom instructions, light and dark modes, text size, creativity and reply length.
+- **Engine controls:** Tune CPU threads, performance and conversation memory.
+
+<p align="center"><img src="screenshots/engine.jpg" width="30%" alt="On-device engine settings"></p>
+
+## Privacy
+
+Model files, on-device chats and your API keys stay on your phone, encrypted. Cloud chats are stored encrypted with your account.
 
 ## Getting started
 
-1. Install BLKgrid on your iPhone: [App Store link]
-2. Open the app and download a model from Hugging Face.
-3. Load the model.
-4. Start typing or talking.
+1. Install BLKgrid: [App Store link]
+2. Open **Models** and download one. Start small if you're unsure.
+3. Start chatting.
 
-## Offline and online
-
-| Needs internet | Works offline |
-|---|---|
-| Downloading models | Chatting with a downloaded model |
-| Browsing the web | |
-
-## Choosing a model
-
-Smaller models load faster and use less storage and memory. Larger models can give better answers but need a newer, more powerful iPhone. If you're unsure, start small.
-
-## Requirements
-
-- iPhone (iOS [minimum version] or later)
-- Free storage for the models you download
+Requires iOS [minimum version] or later.
 
 ## Support
 
-Found a bug or have an idea? Open an issue on this repository.
+Email app@median-studios.com.
 
 ---
 
-*BLKgrid is an independent app and is not affiliated with OpenAI or Hugging Face. AI models can make mistakes, so check important information. Each model has its own license and terms.*
+*BLKgrid is not affiliated with OpenAI, Anthropic, Google, Perplexity, Meta, Alibaba, DuckDuckGo or Hugging Face. AI can make mistakes, so check important information.*
