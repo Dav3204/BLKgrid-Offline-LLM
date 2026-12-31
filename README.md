@@ -18,7 +18,13 @@ BLKgrid runs large language models (LLMs) directly on your iPhone, in a familiar
 
 - Download models from Hugging Face, or import a model file you already have.
 - Run models such as Qwen 2.5 0.5B, Llama 3.2 1B and Llama 3.1 8B. Larger models need more storage and memory.
-- See suggestions that fit your phone's memory.
+- See suggestions that fit your phone's memory, or browse more open models.
+- Use text models in GGUF format. Small 1B to 3B "Q4" files run best.
+
+<p align="center">
+  <img src="picker.jpg" width="30%" alt="Model picker with on-device models">
+  <img src="large-models.jpg" width="30%" alt="Larger models with memory warnings">
+</p>
 
 ## Voice (Premium)
 
@@ -41,12 +47,15 @@ BLKgrid can remember your preferences and projects across chats, with up to 60 s
 ## More
 
 - **Attachments:** Add web pages, up to 20 pictures, or text files. Only a limited excerpt of a text file is read, and ZIP files aren't supported.
-- **Cloud models:** Add your own API keys to use cloud AI such as OpenAI, Claude, Gemini or Perplexity.
+- **Cloud models:** GPT Mini and Gemini Flash are built in. With your own API keys, you can also use models such as GPT 5.4, Claude Sonnet 4.6 and Perplexity Sonar, plus image models GPT Image, Nano Banana and Nano Banana Pro. Cloud models need internet.
 - **Import and export:** Bring in chats from ChatGPT, Claude, Gemini and others, and export your data.
 - **Make it yours:** Custom instructions, light and dark modes, text size, creativity and reply length.
 - **Engine controls:** Tune CPU threads, performance and conversation memory.
 
-<p align="center"><img src="engine.jpg" width="30%" alt="On-device engine settings"></p>
+<p align="center">
+  <img src="cloud.jpg" width="30%" alt="Cloud model choices">
+  <img src="engine.jpg" width="30%" alt="On-device engine settings">
+</p>
 
 ## Privacy
 
