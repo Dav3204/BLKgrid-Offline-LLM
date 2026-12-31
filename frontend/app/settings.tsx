@@ -94,7 +94,10 @@ export default function SettingsScreen() {
       <Text testID="answers-help" style={s.caption}>{premium ? `Creativity applies to on-device, Claude, Gemini and Perplexity models; OpenAI models set their own. Faster keeps less of the conversation in mind (${engine.history} messages).` : 'The Free plan uses fixed settings. Premium unlocks these controls.'}</Text>
 
       <SectionLabel testID="voice-section">Voice</SectionLabel><View style={s.group}>
+        {link('settings-microphone', 'Microphone access', 'Allow or check permission', () => router.push('/microphone'), true)}
         <View style={s.stack}><Text style={s.rowLabel}>Speaking voice</Text><Segments testID="voice-segments" values={['Alloy', 'Ash', 'Coral', 'Sage']} index={VOICES.indexOf(prefs.voice)} onChange={n => setPrefs({ voice: VOICES[n] })} /></View>
+        <View style={s.stack}><Text testID="voice-speed-label" style={s.rowLabel}>Speaking speed</Text><Segments testID="voice-speed-segments" values={['1×', '1.15×', '1.3×', '1.5×']} index={[1, 1.15, 1.3, 1.5].indexOf(prefs.voiceSpeed)} onChange={n => setPrefs({ voiceSpeed: ([1, 1.15, 1.3, 1.5] as const)[n] })} /></View>
+        <View style={s.stack}><Text testID="voice-pause-label" style={s.rowLabel}>Pause before sending</Text><Segments testID="voice-pause-segments" values={['Quick', 'Balanced', 'Patient']} index={[550, 900, 1400].indexOf(prefs.voicePause)} onChange={n => setPrefs({ voicePause: ([550, 900, 1400] as const)[n] })} /></View>
         {toggle('hands-free-switch', 'Send when I stop talking', 'handsFree')}
         {link('settings-offline-voice', 'Offline voice', 'Hear and speak on this phone', () => router.push('/voice'))}
       </View>
@@ -124,7 +127,9 @@ export default function SettingsScreen() {
       </>}
 
       <SectionLabel testID="data-section">Models and data</SectionLabel><View style={s.group}>
-        {link('settings-cloud-keys-button', 'Cloud API keys', '', () => router.push('/keys'), true)}
+        {link('settings-memory', 'Memory', 'Remember, review and forget', () => router.push('/memory'), true)}
+        {link('settings-browser', 'Browse & websites', 'Search and saved sites', () => router.push('/browser'))}
+        {link('settings-cloud-keys-button', 'Cloud API keys', '', () => router.push('/keys'))}
         {link('settings-model-button', 'Offline models', library.models.length ? `${library.models.length} · ${fileSize(library.models.reduce((sum, m) => sum + m.size, 0))}` : 'None', () => router.push('/library'))}
         {link('settings-find-model', 'Find my model', '', () => router.push('/onboarding'))}
         {canInvite && Platform.OS !== 'ios' && link('settings-invite', 'Invite a friend', '', () => router.push('/invite'))}

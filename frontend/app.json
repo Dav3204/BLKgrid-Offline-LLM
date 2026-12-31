@@ -42,6 +42,9 @@
             ]
           }
         ]
+      },
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Talk to your AI out loud"
       }
     },
     "android": {
@@ -92,7 +95,7 @@
         {
           "photosPermission": "Attach photos to your messages",
           "cameraPermission": false,
-          "microphonePermission": false
+          "microphonePermission": "Talk to your AI out loud"
         }
       ],
       [

@@ -11,6 +11,8 @@ import { Markdown } from '@/src/components/markdown';
 import { tap } from '@/src/haptics';
 import { deviceImageBase64, isDeviceImage, pictureUri } from './device-images';
 import { CONTACT_EMAIL } from '@/src/terms';
+import { useRouter } from 'expo-router';
+import { isWebsite } from '@/src/browser/urls';
 
 function GeneratedImage({ id }: { id: string }) {
   const { token, authFetch } = useAuth(); const [uri, setUri] = useState<string | null>(null); const [error, setError] = useState(false); const [attempt, setAttempt] = useState(0); const s = useStyles();
@@ -38,17 +40,17 @@ function DeviceImage({ id, onEdit }: { id: string; onEdit?: () => void }) {
 
 const sizes = [15, 16, 18];
 export function MessageRow({ message, working, textSize, onRegenerate, onEditImage, onSpeak, speaking }: { message: ChatMessage; working: boolean; textSize: number; onRegenerate?: () => void; onEditImage?: (id: string) => void; onSpeak?: (message: ChatMessage) => void; speaking?: boolean }) {
-  const s = useStyles(); const { colors } = useTheme(); const [sourceError, setSourceError] = useState(''); const [copied, setCopied] = useState(false);
+  const s = useStyles(); const { colors } = useTheme(); const [sourceError, setSourceError] = useState(''); const [copied, setCopied] = useState(false); const router = useRouter();
   const user = message.role === 'user'; const fontSize = sizes[textSize] ?? 16;
   const copy = () => { Clipboard.setStringAsync(message.content).then(() => { setCopied(true); tap(); setTimeout(() => setCopied(false), 1600); }).catch(() => {}); };
-  if (user) return <View testID={`message-${message.id}`} style={[s.row, s.userRow]}><View style={s.userBubble}><Text testID={`message-content-${message.id}`} selectable style={[s.userText, { fontSize, lineHeight: Math.round(fontSize * 1.5) }]}>{message.content}</Text></View></View>;
+  if (user) return <View testID={`message-${message.id}`} style={[s.row, s.userRow]}><View style={s.userBubble}><Text testID={`message-content-${message.id}`} selectable style={[s.userText, { fontSize, lineHeight: Math.round(fontSize * 1.5) }]}>{message.content}</Text>{message.web_context_used && <Text testID={`message-web-context-${message.id}`} style={s.sourcesLabel}>Web excerpt used · excerpt not saved</Text>}</View></View>;
   return <View testID={`message-${message.id}`} style={s.row}>
     {message.image_id && (isDeviceImage(message.image_id) ? <DeviceImage id={message.image_id} onEdit={onEditImage && !working ? () => onEditImage(message.image_id!) : undefined} /> : <GeneratedImage id={message.image_id} />)}
     {!!message.content && <Markdown testID={`message-content-${message.id}`} text={message.content} fontSize={fontSize} />}
     {/* The BLKgrid circle pulses for as long as the model is writing. */}
     {working && <View testID={`thinking-${message.id}`} accessibilityLabel="The model is writing" style={[s.thinking, !!message.content && s.thinkingAfter]}><Orb size={message.content ? 16 : 22} pulse /></View>}
     {message.failed && <Text testID={`message-interrupted-${message.id}`} style={s.interrupted}>Reply interrupted</Text>}
-    {!!message.citations?.length && <View><Text testID={`sources-label-${message.id}`} style={s.sourcesLabel}>Sources</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.sources}>{message.citations.map((url, n) => <Pressable testID={`source-${message.id}-${n}`} key={`${url}-${n}`} style={s.source} onPress={() => { if (/^https:\/\//i.test(url)) Linking.openURL(url).catch(() => setSourceError('Could not open this source.')); }}><Icon name="globe-outline" sf="globe" size={13} color={colors.secondaryText} /><Text style={s.sourceText}>{n + 1}. {url.replace(/^https?:\/\//, '').split('/')[0]}</Text></Pressable>)}</ScrollView>{!!sourceError && <Text testID={`source-error-${message.id}`} style={s.interrupted}>{sourceError}</Text>}</View>}
+    {!!message.citations?.length && <View><Text testID={`sources-label-${message.id}`} style={s.sourcesLabel}>Sources</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.sources}>{message.citations.map((url, n) => <Pressable testID={`source-${message.id}-${n}`} key={`${url}-${n}`} style={s.source} onPress={() => { if (isWebsite(url)) router.push({ pathname: '/browser', params: { url } }); else setSourceError('This source is not a secure website.'); }}><Icon name="globe-outline" sf="globe" size={13} color={colors.secondaryText} /><Text style={s.sourceText}>{n + 1}. {url.replace(/^https?:\/\//, '').split('/')[0]}</Text></Pressable>)}</ScrollView>{!!sourceError && <Text testID={`source-error-${message.id}`} style={s.interrupted}>{sourceError}</Text>}</View>}
     {!working && !!message.content && <View style={s.actions}>
       <IconButton testID={`copy-message-${message.id}`} icon={copied ? 'checkmark' : 'copy-outline'} sf={copied ? 'checkmark' : 'doc.on.doc'} label={copied ? 'Copied' : 'Copy reply'} size={17} color={colors.secondaryText} onPress={copy} />
       {onSpeak && <IconButton testID={`speak-message-${message.id}`} icon={speaking ? 'stop-circle-outline' : 'volume-medium-outline'} sf={speaking ? 'stop.circle' : 'speaker.wave.2'} label={speaking ? 'Stop reading' : 'Read aloud'} size={17} color={speaking ? colors.onSurface : colors.secondaryText} onPress={() => onSpeak(message)} />}

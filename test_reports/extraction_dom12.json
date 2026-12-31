@@ -1,0 +1,13 @@
+{
+  "result": {
+    "type": "page-excerpt",
+    "requestId": "TEST_EXPLICIT_NONCE",
+    "url": "about:blank",
+    "title": "TEST_article",
+    "text": "PUBLIC_ARTICLE\nOPACITY_ANCESTOR_SECRET\nEND_PUBLIC\n",
+    "blocked": false
+  },
+  "password_otp_blocked": true,
+  "cap4000": true,
+  "native_verified": false
+}

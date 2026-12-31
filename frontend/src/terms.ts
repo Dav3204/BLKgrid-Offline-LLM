@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 
 // Legal documents shown in the app. Bump TERMS_VERSION whenever the Terms change
 // so everyone is asked to agree again.
-export const TERMS_VERSION = '2026-06h';
+export const TERMS_VERSION = '2026-06j';
 export const TERMS_UPDATED = 'June 2026';
 export const COMPANY = 'MEDIANstudios';
 export const CONTACT_EMAIL = 'app@median-studios.com';
@@ -20,6 +20,8 @@ export const termsSummary = [
   'Premium does not pay for other companies’ AI services. If you add your own API key, that company bills you directly for what you use.',
   'Children under 13 may not use the app. Ages 13 to 17 need a parent or guardian to agree first.',
   'Built-in and cloud models send your prompts to the AI company that runs the model. Offline models keep chats on your phone.',
+  'Optional browsing goes online. Searches and visits go to third-party websites. You choose whether a reviewed page excerpt is shared with your chat model.',
+  'Optional automatic memory saves clear preferences and projects on your device. You can review, edit, switch off or delete memories. Cloud chats share enabled memories with your chosen provider.',
   'Offline models are made by other companies, have their own licences, and can use a lot of storage, battery and heat.',
   'You are responsible for what you ask and what you do with the answers.',
   'The app is provided “as is”, with no guarantees, and our liability is limited as far as the law allows.',
@@ -33,6 +35,7 @@ export const termsSections: Section[] = [
   { title: '2. What BLKgrid does', body: [
     'BLKgrid lets you chat with artificial intelligence (“AI”) models in three ways: built-in lite models that we provide, cloud models from other companies that you connect using your own API keys, and models that run on your own device (“offline models”).',
     'BLKgrid does not create these AI models and does not control what they produce.',
+    'The browser opens third-party websites and free DuckDuckGo search. Saved website shortcuts are not direct app integrations. Some websites refuse embedded sign-in and require your default browser. We do not access accounts, history or cookies from Safari, Chrome or Firefox. Only share page text that you are allowed to use.',
   ] },
   { title: '3. Plans', body: [
     'Free plan: access to two built-in lite models, a limit of 20 messages per day (the allowance resets at midnight UTC and unused messages do not carry over), slower replies, replies stop if you leave the app, and two small offline models that can be downloaded in the app and run at reduced speed. Importing your own model files is not included.',
@@ -117,6 +120,10 @@ const documentsAll: Record<LegalDocId, LegalDoc> = {
       'Apple and RevenueCat: if you subscribe, Apple processes the payment. We never see your card details. RevenueCat, our subscription service, receives your app account identifier and purchase status so we can unlock Premium.',
       'Notifications: if you turn notifications on, your device’s push token is shared with our notification service provider and with Apple so notifications can be delivered.',
       'Hugging Face: when you download a model in the app, the file is fetched directly from Hugging Face, which sees your IP address as with any download.',
+      'Optional browsing: DuckDuckGo receives searches, and websites receive your visits, IP address and anything you type on their pages. On phones the in-app browser uses a private session, separate from the app’s sign-in and other browsers. Websites can use cookies during that session. The web preview opens sites in your normal browser, which manages its own cookies and sessions.',
+      'Page sharing: no webpage is automatically sent to AI. After you review and attach an excerpt, sending a message gives that excerpt to the selected model. With local models it stays on your device; with cloud models it passes through our server to the AI provider. Excerpts are used for that reply and are not saved as page history. The generated answer and source address are saved with the chat and may include information from the excerpt. Website passwords, cookies and form fields are not read by the page-sharing feature. Remove sensitive information from the editable excerpt before sending.',
+      'Optional memory: when you turn on automatic memory, the app recognizes clearly stated preferences and projects in your own messages. It does not learn from webpages, attachments or AI-generated replies, and filters likely sensitive details. Memories are encrypted on this device and separated by account. Enabled memories can be included in later prompts; local inference stays on-device, while cloud prompts go to the selected provider. This is personalization using saved context, not retraining an AI model. You can inspect, edit or delete any memory. Forget everything deletes the list and disables memory; it does not delete information already present in past messages.',
+      'Attachments: up to 20 pictures can be selected and resized for a message. Text-file selection is capped at 15 GB per file, subject to device storage and the operating system picker. Only bounded readable excerpts fit into a chat; the app does not upload or analyze an entire 15 GB file. ZIP archives are rejected. The selection limit is not a guarantee of full-file cloud storage or support for every document format.',
       'Sign-in: Apple or Google handle sign-in under their own privacy policies.',
       'We may also disclose information if the law requires it. We do not sell personal information or share it for advertising.',
     ] },
@@ -140,7 +147,7 @@ const documentsAll: Record<LegalDocId, LegalDoc> = {
       'Essential storage only: a sign-in token so you stay signed in; your settings (appearance, text size, sliders and switches); whether you have seen the introduction and accepted the Terms; and your offline chats and model files. This storage is required for the app to function and is not used to track you across other apps or websites.',
     ] },
     { title: '3. What we do not use', body: ['No advertising cookies, no cross-app tracking, no advertising identifiers, and no third-party analytics that profile you.'] },
-    { title: '4. Other companies', body: ['When you sign in with Google or Apple, a sign-in page from that company may open and may set its own cookies under its own policy. When you subscribe, Apple and RevenueCat store what is needed to recognise your purchase. Links you open from the app (for example a model page or a source link in an answer) lead to other websites with their own cookie policies.'] },
+    { title: '4. Other companies', body: ['When you sign in with Google or Apple, a sign-in page from that company may open and may set its own cookies under its own policy. When you subscribe, Apple and RevenueCat store what is needed to recognise your purchase. Links and searches opened in the in-app browser lead to websites with their own cookie policies, including possible advertising or tracking cookies. The phone browser uses a private session that ends when you close it or return to its home screen. It does not share cookies with your AI model. Sites opened in your default browser or the web preview follow that browser’s settings; close or sign out there separately.'] },
     { title: '5. Your control', body: ['Signing out removes the sign-in token. Deleting the app removes everything it stored on your device. Because we only use essential storage, there is no cookie banner or tracking setting to switch off.'] },
     contact,
   ] },

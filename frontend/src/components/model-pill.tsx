@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { makeStyles, useTheme } from '@/src/theme';
 import { CloudModel } from '@/src/models';
 import { LocalModel, fileSize } from '@/src/local/types';
@@ -15,12 +15,12 @@ type Props = { label: string; top: number; cloud: CloudModel[]; local: LocalMode
 export function ModelPill({ label, top, cloud, local, selectedId, currentEngine, localOnly, premium, onUpgrade, disabled, saving, onSelect, onAddKey, onImport }: Props) {
   const s = useStyles(); const { colors } = useTheme(); const { width, height } = useWindowDimensions();
   const [open, setOpen] = useState(false); const [mounted, setMounted] = useState(false);
-  const pop = useSharedValue(0); const fade = useSharedValue(0);
+  const fade = useSharedValue(0);
   useEffect(() => {
-    if (open) { setMounted(true); pop.value = withSpring(1, { damping: 13, stiffness: 190, mass: 0.8 }); fade.value = withTiming(1, { duration: 140 }); }
-    else { pop.value = withTiming(0, { duration: 160 }); fade.value = withTiming(0, { duration: 160 }, done => { if (done) runOnJS(setMounted)(false); }); }
-  }, [open, pop, fade]);
-  const bubble = useAnimatedStyle(() => ({ opacity: fade.value, transform: [{ translateY: (pop.value - 1) * 26 }, { scaleX: 0.42 + pop.value * 0.58 }, { scaleY: 0.3 + pop.value * 0.7 }] }));
+    if (open) fade.value = withTiming(1, { duration: 200 });
+    else fade.value = withTiming(0, { duration: 160 }, done => { if (done) runOnJS(setMounted)(false); });
+  }, [open, fade]);
+  const bubble = useAnimatedStyle(() => ({ opacity: fade.value }));
   const dim = useAnimatedStyle(() => ({ opacity: fade.value }));
   const choose = (id: string, engine: Engine) => { tap(); setOpen(false); onSelect(id, engine); };
   // paid=true rows belong to Premium: on the Free plan they open the upgrade screen.
@@ -34,7 +34,7 @@ export function ModelPill({ label, top, cloud, local, selectedId, currentEngine,
   };
   const action = (testID: string, text: string, onPress: () => void) => <Pressable testID={testID} accessibilityRole="button" style={({ pressed }) => [s.action, pressed && s.pressed]} onPress={() => { setOpen(false); onPress(); }}><Icon name="add" sf="plus" size={16} color={colors.secondaryText} /><Text style={s.actionText}>{text}</Text></Pressable>;
   return <>
-    <Pressable testID="chat-model-picker-button" accessibilityRole="button" accessibilityLabel={`Model: ${label}. Change model`} disabled={disabled} onPress={() => { tap(); setOpen(true); }} style={({ pressed }) => pressed && s.pressed}>
+    <Pressable testID="chat-model-picker-button" accessibilityRole="button" accessibilityLabel={`Model: ${label}. Change model`} disabled={disabled} onPress={() => { tap(); setMounted(true); setOpen(true); }} style={({ pressed }) => pressed && s.pressed}>
       <Glass style={s.pill}>{saving ? <ActivityIndicator testID="saving-chat-model" size="small" color={colors.onSurface} /> : <Orb size={10} />}<Text testID="chat-model-name" style={s.pillText} numberOfLines={1}>{label}</Text><Icon name="chevron-down" sf="chevron.down" size={11} color={colors.secondaryText} /></Glass>
     </Pressable>
     <Modal visible={mounted} transparent animationType="none" statusBarTranslucent onRequestClose={() => setOpen(false)}>
@@ -58,7 +58,7 @@ export function ModelPill({ label, top, cloud, local, selectedId, currentEngine,
 }
 const useStyles = makeStyles(c => ({
   fill: { flex: 1 }, backdrop: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: c.backdrop },
-  pill: { height: 40, minWidth: 128, maxWidth: 230, borderRadius: 20, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }, pillText: { color: c.onSurface, fontSize: 14, fontWeight: '600', flexShrink: 1, letterSpacing: -.2 },
+  pill: { height: 44, minWidth: 128, maxWidth: 230, borderRadius: 22, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }, pillText: { color: c.onSurface, fontSize: 14, fontWeight: '600', flexShrink: 1, letterSpacing: -.2 },
   bubbleWrap: { position: 'absolute', transformOrigin: 'top' }, bubble: { borderRadius: 32, padding: 10 },
   section: { color: c.secondaryText, fontSize: 12, paddingHorizontal: 12, marginTop: 10, marginBottom: 4 },
   row: { minHeight: 56, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 10 }, selected: { backgroundColor: c.brandTertiary }, rowBody: { flex: 1 },

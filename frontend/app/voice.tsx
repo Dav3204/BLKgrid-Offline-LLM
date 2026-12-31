@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
-import * as DocumentPicker from 'expo-document-picker';
+import { pickDocument } from '@/src/utils/pickers';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { makeStyles, useTheme } from '@/src/theme';
@@ -45,7 +45,7 @@ export default function OfflineVoiceScreen() {
     if (busy || progress) return; setBusy(slot); report('');
     let imported: LocalModel | null = null;
     try {
-      const result = await DocumentPicker.getDocumentAsync({ type: '*/*', multiple: false, copyToCacheDirectory: false });
+      const result = await pickDocument({ type: '*/*', multiple: false, copyToCacheDirectory: false });
       if (result.canceled) return;
       imported = await importModelFile(result.assets[0], newId(), slot === 'listen');
       await place(slot, imported); imported = null; tapSuccess(); report('Added. It stays on this device.');

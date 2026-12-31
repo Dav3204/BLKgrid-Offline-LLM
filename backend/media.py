@@ -57,7 +57,7 @@ def register_media_routes(api, get_current_user):
             return {"text": ""}
         kind = (file.content_type or "").lower()
         ext = next((e for e in ("webm", "ogg", "wav") if e in kind), "mp3" if "mpeg" in kind or "mp3" in kind else "m4a")
-        res = await openai(key, "/audio/transcriptions", files={"file": (f"speech.{ext}", data, AUDIO_TYPES[ext])}, data={"model": "gpt-4o-transcribe", "response_format": "json"})
+        res = await openai(key, "/audio/transcriptions", files={"file": (f"speech.{ext}", data, AUDIO_TYPES[ext])}, data={"model": "gpt-4o-mini-transcribe", "response_format": "json"})
         return {"text": (res.json().get("text") or "").strip()}
 
     @api.post("/voice/speech")

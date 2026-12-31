@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import * as DocumentPicker from 'expo-document-picker';
+import { pickDocument } from '@/src/utils/pickers';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { makeStyles, useTheme } from '@/src/theme';
@@ -30,7 +30,7 @@ export default function LibraryScreen() {
     if (busy) return; setBusy(true); report('');
     let imported: LocalModel | null = null;
     try {
-      const result = await DocumentPicker.getDocumentAsync({ type: '*/*', multiple: false, copyToCacheDirectory: false });
+      const result = await pickDocument({ type: '*/*', multiple: false, copyToCacheDirectory: false });
       if (result.canceled) return;
       const asset = result.assets[0];
       if (library.models.some(m => m.fileName === asset.name && m.size === asset.size)) throw new Error('This file is already in your library.');

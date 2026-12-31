@@ -23,6 +23,8 @@ import { Sheet } from "@/src/components/sheet";
 import { registerIfAllowed } from "@/src/push";
 import { usePlan } from "@/src/plan";
 import { initializeRevenueCat, SubscriptionProvider } from "@/src/subscription";
+import { WebDraftProvider } from '@/src/browser/context';
+import { MemoryProvider } from '@/src/memory/context';
 
 
 // The store SDK is set up once, before any screen mounts.
@@ -101,20 +103,23 @@ function RootNavigator() {
     {ready && <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface } }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="terms" options={{ animation: 'fade' }} />
-      <Stack.Screen name="legal/[doc]" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="legal/[doc]" options={{ animation: 'fade' }} />
       <Stack.Screen name="invite/[token]" />
       <Stack.Protected guard={status === 'unauthenticated'}><Stack.Screen name="(auth)" /></Stack.Protected>
       <Stack.Protected guard={status === 'authenticated'}>
         <Stack.Screen name="chat/[id]" options={{ animation: 'fade' }} />
         <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
-        <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="voice" options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="library" options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="keys" options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="import" options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="data" options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="invite/index" options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="paywall" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="settings" options={{ animation: 'fade' }} />
+        <Stack.Screen name="voice" options={{ animation: 'fade' }} />
+        <Stack.Screen name="browser" options={{ animation: 'fade' }} />
+        <Stack.Screen name="memory" options={{ animation: 'fade' }} />
+        <Stack.Screen name="microphone" options={{ animation: 'fade' }} />
+        <Stack.Screen name="library" options={{ animation: 'fade' }} />
+        <Stack.Screen name="keys" options={{ animation: 'fade' }} />
+        <Stack.Screen name="import" options={{ animation: 'fade' }} />
+        <Stack.Screen name="data" options={{ animation: 'fade' }} />
+        <Stack.Screen name="invite/index" options={{ animation: 'fade' }} />
+        <Stack.Screen name="paywall" options={{ presentation: 'modal', animation: 'fade' }} />
       </Stack.Protected>
     </Stack>}
     {ready && <PushSetup />}
@@ -136,7 +141,7 @@ export default function RootLayout() {
                   <PrefsProvider>
                     <LibraryProvider>
                       <DownloadsProvider>
-                        <RootNavigator />
+                        <MemoryProvider><WebDraftProvider><RootNavigator /></WebDraftProvider></MemoryProvider>
                       </DownloadsProvider>
                     </LibraryProvider>
                   </PrefsProvider>

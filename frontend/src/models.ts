@@ -5,9 +5,9 @@ import { readCustomModels } from './custom-models';
 export type CloudModel = { id: string; name: string; vendor: string; kind: 'chat' | 'search' | 'image'; key_provider: string; description: string; available: boolean; builtin?: boolean; unavailable_reason?: string };
 // The server is told which providers this device holds a key for, never the keys themselves.
 export function useCloudModels(enabled = true) {
-  const { status, localOnly, user, authFetch } = useAuth(); const keys = useProviderKeys();
+  const { status, localOnly, offlineSession, user, authFetch } = useAuth(); const keys = useProviderKeys();
   const held = (keys.data || []).filter(k => k.configured).map(k => k.provider).join(',');
-  return useQuery({ queryKey: ['models', user?.user_id, held], enabled: enabled && status === 'authenticated' && !localOnly && !keys.isLoading, staleTime: 0, queryFn: async (): Promise<CloudModel[]> => { const res = await authFetch('/api/models', { headers: { 'X-Key-Providers': held } }); if (!res.ok) throw new Error('Models could not be loaded. Check your connection.'); const custom = await readCustomModels(user!.user_id);
+  return useQuery({ queryKey: ['models', user?.user_id, held], enabled: enabled && status === 'authenticated' && !localOnly && !offlineSession && !keys.isLoading, staleTime: 0, queryFn: async (): Promise<CloudModel[]> => { const res = await authFetch('/api/models', { headers: { 'X-Key-Providers': held } }); if (!res.ok) throw new Error('Models could not be loaded. Check your connection.'); const custom = await readCustomModels(user!.user_id);
     // Models the user set up themselves are listed from this device only.
     return [...(await res.json()).models, ...custom.map((m): CloudModel => ({ id: `custom:${m.id}`, name: m.name, vendor: 'your custom', kind: 'chat', key_provider: 'custom', description: m.model, available: true }))]; } });
 }

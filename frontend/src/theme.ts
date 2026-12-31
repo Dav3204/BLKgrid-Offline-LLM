@@ -8,26 +8,26 @@ export type ColorScheme = "light" | "dark";
 export type AppearanceMode = "system" | "dark" | "light";
 
 const dark = {
-  surface: "#1A1B1D",
-  onSurface: "#ECE9E2",
-  surfaceSecondary: "#242528",
+  surface: "#080809",
+  onSurface: "#F5F5F7",
+  surfaceSecondary: "#17181A",
   onSurfaceSecondary: "#ECE9E2",
-  surfaceTertiary: "#303236",
+  surfaceTertiary: "#222326",
   onSurfaceTertiary: "#ECE9E2",
   surfaceInverse: "#ECE9E2",
   onSurfaceInverse: "#1A1B1D",
   muted: "#93949A",
   secondaryText: "#ADADB2",
-  background: "#1A1B1D",
-  grouped: "#242528",
-  glass: "rgba(48,50,54,0.78)",
-  glassSolid: "rgba(38,39,42,0.97)",
+  background: "#000000",
+  grouped: "#141416",
+  glass: "rgba(22,22,24,0.82)",
+  glassSolid: "rgba(18,18,20,0.98)",
   glassEdge: "rgba(236,233,226,0.14)",
   ink: "#ECE9E2",
   onInk: "#1A1B1D",
   shadow: "#000000",
   subtleBorder: "rgba(236,233,226,0.10)",
-  backdrop: "rgba(0,0,0,0.5)",
+  backdrop: "rgba(0,0,0,0.72)",
   // The BLKgrid dot's forest green, identical in light and dark.
   forest: "#26683E",
   onForest: "#F4F2EC",
@@ -136,13 +136,8 @@ export function makeStyles<T extends NamedStyles<T> | NamedStyles<any>>(
     const { colors } = useTheme();
     return useMemo(() => {
       const styles = factory(colors);
-      const heavier: Record<string, TextStyle['fontWeight']> = { normal: '500', '400': '500', '500': '600', '600': '700', '700': '800', bold: '800' };
-      // A single typographic policy keeps the requested bolder text consistent.
-      const result = Object.fromEntries(Object.entries(styles).map(([name, value]) => {
-        const style = value as TextStyle;
-        return [name, typeof style.fontSize === 'number' ? { ...style, fontWeight: heavier[String(style.fontWeight)] || style.fontWeight || '500' } : style];
-      })) as T;
-      return StyleSheet.create(result);
+      // Native system type with deliberate hierarchy, not a blanket bold override.
+      return StyleSheet.create(styles);
     }, [colors]);
   };
 }

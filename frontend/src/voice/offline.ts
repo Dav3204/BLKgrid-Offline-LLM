@@ -80,7 +80,7 @@ function wavFile(samples: number[], rate: number) {
 }
 
 // Speaks the text with the imported voice model. Resolves when it has finished playing or was stopped.
-export async function speakOffline(text: string, voice: LocalModel, vocoder: LocalModel, signal: AbortSignal) {
+export async function speakOffline(text: string, voice: LocalModel, vocoder: LocalModel, signal: AbortSignal, speed = 1.15) {
   const engine = await voiceContext(voice, vocoder);
   const stop = () => { void engine.context.stopCompletion(); };
   signal.addEventListener('abort', stop);
@@ -95,7 +95,7 @@ export async function speakOffline(text: string, voice: LocalModel, vocoder: Loc
       if (!samples.length) continue;
       const file = new File(Paths.cache, `voice-${Date.now()}-${n++}.wav`);
       await file.write(wavFile(samples, engine.rate));
-      playing = playing.then(() => playAudio(file.uri, signal, () => { try { if (file.exists) file.delete(); } catch {} }));
+      playing = playing.then(() => playAudio(file.uri, signal, () => { try { if (file.exists) file.delete(); } catch {} }, speed));
     }
     await playing;
     if (!n && !signal.aborted) throw new Error('The voice model didn’t produce any sound. Try a different voice model.');

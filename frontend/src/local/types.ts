@@ -1,5 +1,5 @@
 export type LocalModel = { id: string; name: string; fileName: string; size: number; uri: string; importedAt: string };
-export type ChatMessage = { id: string; role: 'user' | 'assistant'; content: string; image_id?: string | null; citations?: string[]; failed?: boolean };
+export type ChatMessage = { id: string; role: 'user' | 'assistant'; content: string; image_id?: string | null; citations?: string[]; failed?: boolean; web_context_used?: boolean };
 export type LocalConversation = { id: string; title: string; model_id: string; engine: 'on_device'; updated_at: string; last_preview: string; messages: ChatMessage[] };
 export function fileSize(bytes: number) { return bytes >= 1073741824 ? `${(bytes / 1073741824).toFixed(1)} GB` : `${Math.max(.1, bytes / 1048576).toFixed(1)} MB`; }
 export function validateGGUF(name: string, header: Uint8Array, size: number) {

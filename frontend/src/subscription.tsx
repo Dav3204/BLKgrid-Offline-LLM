@@ -4,6 +4,7 @@ import Purchases, { LOG_LEVEL } from "react-native-purchases";
 import type { CustomerInfo, PurchasesPackage } from "react-native-purchases";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/src/auth/auth-context";
+import { cacheEntitlement, entitlementActive, readEntitlement, SavedEntitlement } from '@/src/entitlement-cache';
 
 const REVENUECAT_TEST_API_KEY = process.env.EXPO_PUBLIC_REVENUECAT_TEST_API_KEY;
 const REVENUECAT_IOS_API_KEY = process.env.EXPO_PUBLIC_REVENUECAT_IOS_API_KEY;
@@ -34,64 +35,90 @@ export function initializeRevenueCat() {
 
 function useSubscriptionContext() {
   const queryClient = useQueryClient();
-  const { user, localOnly, status } = useAuth();
+  const { user, localOnly, status, offlineSession } = useAuth();
   const rcEnabled = configured;
   // Purchases must belong to the signed-in account, never to an anonymous id.
   const userId = status === "authenticated" && !localOnly ? user?.user_id : undefined;
   const boundId = useRef<string | null>(null);
+  const [boundOwner, setBoundOwner] = useState<string | null>(null);
   const [identityError, setIdentityError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<SavedEntitlement | null>(null); const [cacheReady, setCacheReady] = useState(false);
+  const [clock, setClock] = useState(() => Date.now());
+  const activeOwner = useRef(userId); useEffect(() => { activeOwner.current = userId; }, [userId]);
+  useEffect(() => {
+    let alive = true;
+    Promise.resolve().then(() => { if (!alive) return null; setSaved(null); setCacheReady(false); return userId ? readEntitlement(userId) : null; }).then(value => { if (alive) { setSaved(value); setClock(Date.now()); } }).finally(() => { if (alive) setCacheReady(true); });
+    return () => { alive = false; };
+  }, [userId]);
+  useEffect(() => { if (!saved?.expiresAt) return; const expires = Date.parse(saved.expiresAt); if (!Number.isFinite(expires) || expires <= Date.now()) return; const timer = setTimeout(() => setClock(Date.now()), Math.min(expires - Date.now() + 50, 2147483647)); return () => clearTimeout(timer); }, [saved, clock]);
 
   useEffect(() => {
-    if (!rcEnabled) return;
+    if (!rcEnabled) return; let alive = true;
     (async () => {
       try {
         if (userId && boundId.current !== userId) {
-          const { customerInfo } = await Purchases.logIn(userId);
-          boundId.current = userId; setIdentityError(null);
-          queryClient.setQueryData(["revenuecat", "customer-info"], customerInfo);
+          // SDK identity is cached on-device. Do not force a network login for the same account.
+          const sdkId = await Purchases.getAppUserID();
+          const customerInfo = sdkId === userId ? await Purchases.getCustomerInfo() : (await Purchases.logIn(userId)).customerInfo;
+          if (!alive || activeOwner.current !== userId) return;
+          boundId.current = userId; setBoundOwner(userId); setClock(Date.now()); setIdentityError(null);
+          queryClient.setQueryData(["revenuecat", "customer-info", userId], customerInfo);
+          const snapshot = await cacheEntitlement(userId, customerInfo); if (alive) setSaved(snapshot);
         } else if (!userId && boundId.current) {
-          await Purchases.logOut(); boundId.current = null;
+          await Purchases.logOut(); boundId.current = null; if (alive) setBoundOwner(null);
           await queryClient.invalidateQueries({ queryKey: ["revenuecat", "customer-info"] });
         }
       } catch {
-        setIdentityError("We couldn’t link purchases to your account. Check your connection and reopen the app.");
+        if (alive) setIdentityError("Connect to the internet to link or restore purchases. Previously verified on-device access remains available until its expiry.");
       }
     })();
-  }, [userId, rcEnabled, queryClient]);
+    return () => { alive = false; };
+  }, [userId, rcEnabled, queryClient, offlineSession]);
 
-  const customerInfoQuery = useQuery({ queryKey: ["revenuecat", "customer-info"], queryFn: () => Purchases.getCustomerInfo(), enabled: rcEnabled, staleTime: 60 * 1000 });
-  const offeringsQuery = useQuery({ queryKey: ["revenuecat", "offerings"], queryFn: () => Purchases.getOfferings(), enabled: rcEnabled, staleTime: 300 * 1000 });
+  const customerInfoQuery = useQuery({ queryKey: ["revenuecat", "customer-info", userId], queryFn: async () => { if (await Purchases.getAppUserID() !== userId) throw new Error('identity_not_ready'); return Purchases.getCustomerInfo(); }, enabled: rcEnabled && !!userId && !offlineSession, staleTime: 60 * 1000, retry: false });
+  const offeringsQuery = useQuery({ queryKey: ["revenuecat", "offerings"], queryFn: () => Purchases.getOfferings(), enabled: rcEnabled && !offlineSession, staleTime: 300 * 1000, retry: false });
 
   useEffect(() => {
     if (!rcEnabled) return;
-    const listener = (info: CustomerInfo) => queryClient.setQueryData(["revenuecat", "customer-info"], info);
+    const listener = async (info: CustomerInfo) => {
+      const owner = activeOwner.current;
+      if (!owner || boundId.current !== owner || await Purchases.getAppUserID().catch(() => null) !== owner) return;
+      queryClient.setQueryData(["revenuecat", "customer-info", owner], info);
+      const snapshot = await cacheEntitlement(owner, info).catch(() => null);
+      if (snapshot && activeOwner.current === owner) { setSaved(snapshot); setClock(Date.now()); }
+    };
     Purchases.addCustomerInfoUpdateListener(listener);
     return () => { Purchases.removeCustomerInfoUpdateListener(listener); };
   }, [queryClient, rcEnabled]);
 
   const purchaseMutation = useMutation({
     mutationFn: async (packageToPurchase: PurchasesPackage) => {
-      const id = (await Purchases.getCustomerInfo()).originalAppUserId;
-      if (id.startsWith("$RCAnonymousID:")) throw new Error("identity_not_ready");
+      const id = await Purchases.getAppUserID();
+      if (!userId || id !== userId || offlineSession) throw new Error("identity_not_ready");
       const { customerInfo } = await Purchases.purchasePackage(packageToPurchase);
+      queryClient.setQueryData(["revenuecat", "customer-info", userId], customerInfo);
+      const snapshot = await cacheEntitlement(userId, customerInfo); if (activeOwner.current === userId) setSaved(snapshot);
       return customerInfo;
     },
   });
-  const restoreMutation = useMutation({ mutationFn: () => Purchases.restorePurchases() });
+  const restoreMutation = useMutation({ mutationFn: async () => { if (!userId || offlineSession || await Purchases.getAppUserID() !== userId) throw new Error('identity_not_ready'); const info = await Purchases.restorePurchases(); queryClient.setQueryData(["revenuecat", "customer-info", userId], info); const snapshot = await cacheEntitlement(userId, info); if (activeOwner.current === userId) setSaved(snapshot); return info; } });
 
   const originalAppUserId = customerInfoQuery.data?.originalAppUserId;
-  const identityReady = !!userId && !!originalAppUserId && !originalAppUserId.startsWith("$RCAnonymousID:");
+  const identityReady = !!userId && boundOwner === userId && !!originalAppUserId && !offlineSession;
   // Paid status comes only from the store entitlement of the signed-in account.
-  const isSubscribed = identityReady && customerInfoQuery.data?.entitlements.active?.[REVENUECAT_ENTITLEMENT_IDENTIFIER] !== undefined;
+  const livePro = customerInfoQuery.data?.entitlements.active?.[REVENUECAT_ENTITLEMENT_IDENTIFIER];
+  const liveActive = !!livePro && (!livePro.expirationDate || Date.parse(livePro.expirationDate) > clock);
+  const isSubscribed = customerInfoQuery.data && userId && boundOwner === userId ? liveActive : entitlementActive(saved, userId, clock);
 
   return {
     available: rcEnabled,
     customerInfo: customerInfoQuery.data,
     offerings: offeringsQuery.data,
     isSubscribed,
+    cacheReady,
     identityReady,
     identityError,
-    isLoading: rcEnabled && (customerInfoQuery.isLoading || offeringsQuery.isLoading),
+    isLoading: !cacheReady || (rcEnabled && !offlineSession && (customerInfoQuery.isLoading || offeringsQuery.isLoading)),
     purchase: purchaseMutation.mutateAsync,
     restore: restoreMutation.mutateAsync,
     isPurchasing: purchaseMutation.isPending,

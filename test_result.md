@@ -103,6 +103,12 @@
 #====================================================================================================
 
 # CURRENT CONTRACT OVERRIDE (BLKgrid): user now requires personal provider keys.
+# CURRENT BROWSING BATCH: test approved free browser/search, saved website shortcuts,
+# and explicit excerpt handoff. Read newest PRD/test_credentials sections. No Brave
+# key supplied, no auto search API; no production mocks. Backend web_context is
+# transient: validate inputs, isolate ownership, enrich provider history only,
+# store user marker/source citations but NOT raw excerpt. Native WebView/GGUF
+# execution unverified in preview. Scope tests to new feature + chat regression.
 # Previous shared-key generation pass results are historical, not proof of BYOK.
 # New key APIs, encrypted storage, missing-key lock, all gates, icon branding and
 # typing login require testing. No personal real key is supplied; do not bypass
@@ -145,6 +151,16 @@ metadata:
   version: '2.0'
   test_sequence: 2
   run_ui: true
+browsing_feature:
+  implemented: true
+  working: NA
+  needs_retesting: true
+  priority: high
+  files: ["frontend/app/browser.tsx", "frontend/src/browser", "frontend/src/chat/use-conversation.ts", "backend/web_context.py", "backend/server.py"]
+  status_history:
+    - agent: main
+      working: NA
+      comment: "Implemented free native browser search, private website sessions, encrypted account-scoped shortcuts, bounded reviewed excerpt sharing into local/cloud adapters. Web preview external-tab/manual-paste fallback. TypeScript/lints and 390px screenshot smoke pass. Need saved-link lifecycle, consent, URL validation, manual excerpt return-to-original-chat, removal, offline isolation, backend validation/transient storage/regenerate/source tests. No real AI key; test-unit stubs only, report native limitations honestly."
 test_plan:
   current_focus:
     - "Cloud streamed reply and image generation real provider tests"

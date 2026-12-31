@@ -24,13 +24,13 @@ function key() {
       const saved = await keyStore.get();
       if (saved) return fromHex(saved);
       const fresh = Crypto.getRandomBytes(32); await keyStore.set(toHex(fresh)); return fresh;
-    } catch { return null; } // No keystore: data stays readable rather than being lost.
+    } catch { return null; } // Never silently save private data as plaintext.
   })();
   return keyPromise;
 }
 
 export async function sealText(text: string) {
-  const k = await key(); if (!k) return text;
+  const k = await key(); if (!k) throw new Error('Secure storage is unavailable. Private data was not saved.');
   const nonce = Crypto.getRandomBytes(12); const sealed = gcm(k, nonce).encrypt(new TextEncoder().encode(text));
   const out = new Uint8Array(12 + sealed.length); out.set(nonce); out.set(sealed, 12);
   return PREFIX + toBase64(out);
@@ -47,4 +47,5 @@ export async function openText(stored: string) {
 export const secureStorage = {
   get: async (name: string) => { const raw = await AsyncStorage.getItem(name); return raw === null ? null : openText(raw); },
   set: async (name: string, value: string) => AsyncStorage.setItem(name, await sealText(value)),
+  remove: (name: string) => AsyncStorage.removeItem(name),
 };

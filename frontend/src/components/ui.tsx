@@ -69,7 +69,7 @@ const useStyles = makeStyles(c => ({
   glass: { overflow: 'hidden', borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, borderColor: c.glassEdge },
   iconButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   glassButton: { width: 44, height: 44, borderRadius: 22 },
-  pressed: { opacity: .5, transform: [{ scale: .96 }] },
+  pressed: { opacity: .5 },
   sectionLabel: { fontSize: 13, fontWeight: '500', color: c.secondaryText, marginTop: 32, marginBottom: 10, paddingHorizontal: 4 },
   notice: { flexDirection: 'row', gap: 9, paddingVertical: 12, alignItems: 'flex-start' },
   noticeText: { flex: 1, color: c.secondaryText, fontSize: 13, lineHeight: 19 },

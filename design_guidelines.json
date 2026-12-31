@@ -1,102 +1,196 @@
 {
-  "theme_strategy": "Apple-Native Liquid Glass iOS Design (E1 Refined) - A premium, human-designed experience avoiding the 'AI slop' aesthetic. Emphasizes depth, native typography, and fluid translucency.",
-  "typography": {
-    "fontFamily": "System",
-    "weights": {
-      "LargeTitle": { "fontSize": 34, "fontWeight": "700", "letterSpacing": 0.4 },
-      "Title1": { "fontSize": 28, "fontWeight": "700", "letterSpacing": 0.36 },
-      "Headline": { "fontSize": 17, "fontWeight": "600", "letterSpacing": -0.4 },
-      "Body": { "fontSize": 17, "fontWeight": "400", "letterSpacing": -0.4 },
-      "Footnote": { "fontSize": 13, "fontWeight": "400", "letterSpacing": -0.1 }
-    },
-    "rules": [
-      "Use React Native 'System' font exclusively to leverage native SF Pro on iOS.",
-      "Do NOT use external web fonts like Inter or Roboto.",
-      "Add tighter tracking (letterSpacing) to LargeTitle and Headline to mimic authentic Apple typography.",
-      "Never use center alignment for paragraphs; use left-aligned for chat and grouped list items."
-    ]
-  },
-  "colors": {
-    "light": {
-      "background": "#F2F2F7",
-      "surface": "#FFFFFF",
-      "surfaceGlass": "rgba(255, 255, 255, 0.75)",
-      "text": "#000000",
-      "textMuted": "#8E8E93",
-      "brandPrimary": "#000000",
-      "border": "rgba(60, 60, 67, 0.15)",
-      "siriGlow": ["#32C5FF", "#D783FF", "#FF9343", "#FF4C65"]
-    },
+  "theme_strategy": "Apple iOS Native Dark Design System for BLKgrid. Calibrated for mobile_web_app / Expo iOS React Native. Replaces fragmented AI-look aesthetics with roomier iPhone-style panels, cohesive tactile gestures, deep OLED black (#000000) grounding, iOS grouped dark surfaces (#121214, #1C1C1E, #2C2C2E), unified spring-in motion for full pages and side drawer, fade presentation for bottom pop-up sheets, and very frosted non-liquid glass for the top model picker.",
+  "target_audience": "iPhone and mobile users demanding native Apple HIG ergonomics, consistent gestures and transitions, roomier panels, zero generic AI slop, and intuitive unified interactions across every corner of the app.",
+  "design_context": "Mobile Web & Native Expo App (Apple Human Interface Guidelines, iOS native stack navigation, and roomier iPhone-style panel hierarchy)",
+  "color_palette": {
     "dark": {
       "background": "#000000",
-      "surface": "#1C1C1E",
-      "surfaceGlass": "rgba(28, 28, 30, 0.75)",
-      "text": "#FFFFFF",
-      "textMuted": "#8E8E93",
-      "brandPrimary": "#FFFFFF",
-      "border": "rgba(235, 235, 245, 0.15)",
-      "siriGlow": ["#32C5FF", "#D783FF", "#FF9343", "#FF4C65"]
+      "surface": "#000000",
+      "surfaceSecondary": "#141416",
+      "surfaceTertiary": "#1C1D20",
+      "grouped": "#121214",
+      "groupedSecondary": "#1A1A1E",
+      "onSurface": "#F5F5F7",
+      "onSurfaceSecondary": "#ECE9E2",
+      "secondaryText": "#98989F",
+      "muted": "#686873",
+      "ink": "#FFFFFF",
+      "onInk": "#000000",
+      "frostedMenu": "rgba(22, 22, 26, 0.94)",
+      "frostedEdge": "rgba(255, 255, 255, 0.12)",
+      "subtleBorder": "rgba(255, 255, 255, 0.08)",
+      "divider": "rgba(255, 255, 255, 0.09)",
+      "border": "rgba(255, 255, 255, 0.16)",
+      "borderStrong": "#FFFFFF",
+      "forest": "#248A3D",
+      "onForest": "#F5F5F7",
+      "forestSoft": "rgba(36, 138, 61, 0.22)",
+      "appleBlue": "#0A84FF",
+      "appleGreen": "#30D158",
+      "appleAmber": "#FF9F0A",
+      "appleRed": "#FF453A",
+      "backdrop": "rgba(0, 0, 0, 0.76)"
+    },
+    "light": {
+      "background": "#F2F2F7",
+      "surface": "#F2F2F7",
+      "surfaceSecondary": "#FFFFFF",
+      "surfaceTertiary": "#E5E5EA",
+      "grouped": "#F2F2F7",
+      "groupedSecondary": "#E5E5EA",
+      "onSurface": "#1C1C1E",
+      "secondaryText": "#8E8E93",
+      "muted": "#AEAEB2",
+      "ink": "#000000",
+      "onInk": "#FFFFFF",
+      "frostedMenu": "rgba(248, 248, 250, 0.94)",
+      "frostedEdge": "rgba(0, 0, 0, 0.08)",
+      "subtleBorder": "rgba(0, 0, 0, 0.06)",
+      "divider": "rgba(0, 0, 0, 0.08)",
+      "border": "rgba(0, 0, 0, 0.14)",
+      "borderStrong": "#000000",
+      "forest": "#248A3D",
+      "onForest": "#FFFFFF",
+      "forestSoft": "rgba(36, 138, 61, 0.16)",
+      "backdrop": "rgba(0, 0, 0, 0.40)"
     }
   },
-  "visual_enhancers": {
-    "liquid_glass": "Implement using `expo-blur` (BlurView). Essential for Nav Headers, Tab Bars, and the Chat Composer. MUST include a 1px inner border (`borderWidth: StyleSheet.hairlineWidth`) using the respective theme border color to define the glass edge.",
-    "shadows": "Replace harsh native elevations with soft, ambient shadow objects: `{ shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.1, shadowRadius: 24 }`.",
-    "squircle": "Use high border radii (e.g., 20-24px for cards, 16px for buttons) to mimic Apple's continuous squircle."
-  },
-  "components": {
-    "ChatInterface": {
-      "MessageBubbles": "User messages use solid `brandPrimary` background with inverted text. AI messages should NOT have a solid grey box. Use a completely transparent background with text, or a very subtle Liquid Glass card. No AI slop borders.",
-      "Composer": "A pill-shaped `BlurView` floating at the bottom with a 1px border. Inside: a text input, plus a sleek '+' icon for image chat/attachments.",
-      "Citations": "Perplexity-style citations should appear as small, horizontal glass pills with tiny favicons/SF Symbols."
-    },
-    "ModelPicker": {
-      "layout": "Native Bottom Sheet. Avoid full-screen navigation for this. Use a grouped list layout for 'Cloud Models' vs 'Local Models' (GGUF).",
-      "icons": "Use Apple-style rounded squares with distinct background colors (e.g., Green for local, Blue for cloud) containing a white SF Symbol."
-    },
-    "FileManagement_GGUF": {
-      "layout": "In the Models tab, add an 'Import GGUF' section. Use a dashed-border squircle card with `expo-blur` background and an iCloud/Folder SF Symbol to indicate native file importing."
-    },
-    "Settings": {
-      "layout": "Strict iOS Inset-Grouped List. Sections of cards with `borderRadius: 10`. Inner items separated by `StyleSheet.hairlineWidth` dividers that do NOT span the full width (inset by the icon width).",
-      "actions": "Use native `<Switch>` controls."
-    },
-    "Auth": {
-      "layout": "Apple Sign-in and Google Sign-in must use standard Apple HIG large buttons. Minimalist, centered at the bottom of a dramatic Liquid Glass / Siri-glow splash screen."
-    },
-    "AppLogo": {
-      "design": "Liquid Glass Logo. The main agent should replace or build a React Native SVG component for the in-app header/logo that layers a blurred semi-transparent white shape over a vibrant Siri-glow gradient sphere, giving it a 3D glass refraction effect."
+  "typography": {
+    "fontFamily": "System",
+    "note": "Uses native iOS SF Pro via React Native 'System'. Avoid web fonts like Inter or Space Grotesk. Native weights: regular (400), medium (500), semibold (600), bold (700).",
+    "hierarchy": {
+      "largeTitle": { "fontSize": 34, "lineHeight": 41, "fontWeight": "700", "letterSpacing": 0.38 },
+      "title1": { "fontSize": 28, "lineHeight": 34, "fontWeight": "700", "letterSpacing": 0.36 },
+      "title2": { "fontSize": 22, "lineHeight": 28, "fontWeight": "700", "letterSpacing": -0.26 },
+      "title3": { "fontSize": 20, "lineHeight": 25, "fontWeight": "600", "letterSpacing": -0.45 },
+      "headline": { "fontSize": 17, "lineHeight": 22, "fontWeight": "600", "letterSpacing": -0.43 },
+      "body": { "fontSize": 17, "lineHeight": 22, "fontWeight": "400", "letterSpacing": -0.43 },
+      "callout": { "fontSize": 16, "lineHeight": 21, "fontWeight": "400", "letterSpacing": -0.32 },
+      "subheadline": { "fontSize": 15, "lineHeight": 20, "fontWeight": "400", "letterSpacing": -0.24 },
+      "footnote": { "fontSize": 13, "lineHeight": 18, "fontWeight": "400", "letterSpacing": -0.08 },
+      "caption1": { "fontSize": 12, "lineHeight": 16, "fontWeight": "400", "letterSpacing": 0 },
+      "caption2": { "fontSize": 11, "lineHeight": 13, "fontWeight": "400", "letterSpacing": 0.07 }
     }
   },
-  "icons": {
-    "strategy": "CRITICAL: Replace all generic Ionicons with `expo-symbols` for true iOS SF Symbols. Fallback to `lucide-react-native` (strokeWidth: 1.5) only for non-iOS platforms. Ensure weights are consistent (e.g., 'regular' or 'medium'). Use 'gearshape.fill' instead of 'settings-sharp'."
+  "spacing_and_layout": {
+    "philosophy": "Roomier iPhone-style panels. Move away from cramped or inconsistent layouts. Grouped inset lists use generous paddings and distinct card spacing.",
+    "tokens": {
+      "screenPaddingHorizontal": 20,
+      "panelPadding": 22,
+      "groupPaddingVertical": 12,
+      "rowMinHeight": 58,
+      "rowGap": 12,
+      "sectionGap": 28
+    },
+    "squircle_radii": {
+      "roomy_panel": 28,
+      "inset_group": 22,
+      "sheet_top": 30,
+      "pill": 22,
+      "button": 26,
+      "bubble": 28
+    }
   },
-  "motion_and_haptics": {
-    "rules": [
-      "Use `expo-haptics` (`impactAsync`) on EVERY significant interaction (sending message, switching models, toggling settings).",
-      "Use `react-native-reanimated` for shared transitions and entering/exiting animations (e.g., `FadeInUp` for chat messages)."
-    ]
+  "motion_and_gestures": {
+    "core_distinction": "CRITICAL REVISION: Supersedes previous all-fade policy. Enforces clear distinction between full-page navigation, side drawers, bottom sheets, and top dropdown menus.",
+    "page_navigation": {
+      "style": "spring_in",
+      "mechanism": "Native Stack push/slide with iOS interactive edge-swipe back gesture. In app/_layout.tsx, remove generic animation: 'fade' from full-page screens (settings, chat, browser, memory, library, keys, import, data, voice, terms, onboarding) so they utilize native iOS slide/spring stack transitions.",
+      "spring_specs": {
+        "damping": 28,
+        "stiffness": 220,
+        "mass": 0.8
+      }
+    },
+    "side_drawer": {
+      "style": "spring_in",
+      "component_path": "/app/frontend/src/components/side-menu.tsx",
+      "mechanism": "Slide and spring in from left edge (-panelWidth to 0) using Reanimated withSpring or withTiming with iOS cubic overshoot damping. Left-to-right edge swipe on chat opens it; right-to-left swipe inside drawer smoothly dismisses it.",
+      "spring_specs": {
+        "damping": 24,
+        "stiffness": 200,
+        "mass": 0.75
+      }
+    },
+    "bottom_popup_sheets": {
+      "style": "fade",
+      "component_path": "/app/frontend/src/components/sheet.tsx",
+      "mechanism": "Pop-up menus and forms that open from the bottom up maintain smooth fade transitions (animationType='fade', withTiming 200ms opacity fade and subtle 10px translate), avoiding jarring spring snapping or flicking grab handles."
+    },
+    "top_model_selector": {
+      "style": "very_frosted_fade",
+      "component_path": "/app/frontend/src/components/model-pill.tsx",
+      "mechanism": "Remove Liquid Glass (isLiquidGlassAvailable / GlassView) from the dropdown model options menu. Render a 'very frosted' high-density backdrop blur (intensity 90-95, high opacity frosted surface rgba(22,22,26,0.95), subtle border hairlineWidth). Fade in smoothly from top."
+    }
+  },
+  "components_refinement_blueprint": {
+    "RootNavigator": {
+      "path": "/app/frontend/app/_layout.tsx",
+      "changes": [
+        "Remove 'animation: fade' from full screen stack pages (settings, voice, browser, memory, library, keys, import, data, onboarding, terms, chat/[id]).",
+        "Retain native iOS stack transitions (slide/spring) with active back-swipes to make all pages feel like a native Apple app instead of a web AI wrapper.",
+        "Keep paywall as modal presentation."
+      ]
+    },
+    "SideMenu": {
+      "path": "/app/frontend/src/components/side-menu.tsx",
+      "changes": [
+        "Restore spring-in animation: Use Animated transform translateX with withSpring or spring curves when opening and closing.",
+        "Match gestures across the app: PanResponder supports fluid swipe-to-close with gesture velocity recognition.",
+        "Refactor panel aesthetics into 'Roomier iPhone-style panel' with 22pt horizontal padding, roomier row heights (minHeight: 52), rounded-24 inset groups, and unified system iconography."
+      ]
+    },
+    "ModelPill": {
+      "path": "/app/frontend/src/components/model-pill.tsx",
+      "changes": [
+        "Remove Liquid Glass effect from the pop-up model selection bubble.",
+        "Implement very frosted surface: Use View with BlurView intensity={92} tint={scheme} and backgroundColor='rgba(22,22,26,0.94)' with subtle hairlineWidth border.",
+        "Eliminate visual clutter; ensure clear section titles, smooth 180ms fade-in, and rounded-28 frosted container with roomier item rows."
+      ]
+    },
+    "Sheet": {
+      "path": "/app/frontend/src/components/sheet.tsx",
+      "changes": [
+        "Keep bottom pop-up sheets as clean fade transitions (animationType='fade').",
+        "Adopt roomier iPhone panel style: backgroundColor colors.grouped, borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingHorizontal: 24, paddingTop: 20.",
+        "Ensure no flicking slider drag-bars or AI template artifacts appear; clean title and close button only."
+      ]
+    },
+    "SettingsScreen": {
+      "path": "/app/frontend/app/settings.tsx",
+      "changes": [
+        "Ensure settings opens via native spring/slide transition from side menu or header.",
+        "Structure into roomy iOS inset grouped panels (border-radius: 22, minHeight: 58 per row, generous section margins).",
+        "Consistent switch and segment styling without template AI slop."
+      ]
+    },
+    "Theme": {
+      "path": "/app/frontend/src/theme.ts",
+      "changes": [
+        "Dark palette anchored in pure deep OLED black (#000000) for surface and background.",
+        "Add frostedMenu and frostedEdge tokens for very frosted dropdowns.",
+        "Elevate secondaryText to #98989F and surfaceSecondary to #141416 for native iPhone contrast."
+      ]
+    }
   },
   "accessibility": {
-    "rules": [
-      "Ensure text scales correctly with `allowFontScaling={true}`.",
-      "Maintain a 4.5:1 contrast ratio, especially over Liquid Glass elements.",
-      "ALL interactive components MUST have `data-testid` attributes (kebab-case) for QA testing."
-    ]
+    "contrast": "All text on dark surfaces must achieve >= 4.5:1 WCAG AA contrast against #000000 or #141416.",
+    "touch_targets": "Minimum interactive touch target is 44x44pt on all buttons, links, rows, and toggles.",
+    "test_ids": "All interactive elements, inputs, menus, and sheets MUST include explicit kebab-case testID attributes."
   },
   "instructions_to_main_agent": [
-    "You are building a premium 'Apple-style' Private Intelligence mobile app using Expo/React Native.",
-    "To achieve the 'SwiftUI' aesthetic in React Native, rely heavily on `expo-blur` for translucency, `StyleSheet.hairlineWidth` for crisp borders, and `expo-symbols` for icons.",
-    "Update `/app/frontend/src/theme.ts` immediately to integrate the Liquid Glass color tokens and OLED blacks.",
-    "Completely redesign the Chat, Models, and Settings screens to follow iOS Inset-Grouped list patterns.",
-    "For the custom GGUF loader, implement a high-end native file picker UI with clear visual distinction from Cloud models.",
-    "Eliminate any 'AI slop' visuals like default generic gradients, bulky dropshadows, and non-native padding."
+    "REVISE TRANSITION POLICY: In app/_layout.tsx, remove 'animation: fade' from full pages (settings, chat, browser, memory, library, keys, import, data, voice, onboarding, terms) to restore native iOS spring/slide push navigation and interactive back gestures.",
+    "RESTORE SPRING-IN SIDE MENU: In src/components/side-menu.tsx, make the side drawer spring in from the left edge (-panel to 0) using withSpring or smooth spring-curve timing instead of a flat fade.",
+    "MAINTAIN FADES FOR BOTTOM SHEETS: In src/components/sheet.tsx and bottom pop-up dialogs, keep bottom-up sheets as fade animations (animationType='fade') without flicking grab bars.",
+    "VERY FROSTED MODEL POP-UP: In src/components/model-pill.tsx, replace the top model options menu's Liquid Glass with a 'very frosted' container: high-intensity BlurView (intensity 90-95), solid frosted dark background (rgba(22,22,26,0.94)), and subtle border. Do NOT use Liquid Glass on this pop-up menu.",
+    "ROOMIER IPHONE-STYLE PANELS: Enlarge panel padding and row spacing across side menu, settings, sheets, and model picker to reflect Apple's roomy iPhone-style layout, eliminating any cramped, disparate 'AI template' look.",
+    "CONSISTENT GESTURES: Unify left-edge swipe and panel dismiss PanResponders so gesture thresholds and behaviors are predictable and identical across all views.",
+    "PRESERVE STABILITY: Do NOT break existing offline session handling, API key storage, audio/voice permissions, file limits, or auth flows."
   ],
   "UNIVERSAL GUIDELINES FOR MAIN AGENT": [
-    "Avoid generic centered layouts and simplistic gradients.",
-    "Create depth through layered design elements with z-index hierarchy and glassmorphism (Liquid Glass).",
-    "Never use AI assistant Emoji characters (\ud83e\udd16\ud83e\udde0) for icons. Use native SF Symbols exclusively.",
-    "Every interaction needs micro-animations and HAPTIC feedback.",
-    "All interactive and key informational elements MUST include a `data-testid` attribute.",
-    "Prioritize optical alignment over strict geometric alignment for icons inside buttons."
+    "Never introduce generic 'AI assistant' tropes, rainbow gradient overload, or centered text blocks.",
+    "Follow Apple Human Interface Guidelines: system SF typography, roomy inset grouped panels, high-contrast dark palette, and deliberate tactile motion.",
+    "Differentiate transitions deliberately: full pages and side drawer spring in; bottom action sheets fade; top model dropdown is very frosted.",
+    "Every interactive element MUST have a testID/data-testid attribute."
   ]
 }

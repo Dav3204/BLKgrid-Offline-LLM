@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from 'react-native';
-import * as DocumentPicker from 'expo-document-picker';
+import { pickDocument } from '@/src/utils/pickers';
 import { File } from 'expo-file-system';
 import { useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -20,9 +20,9 @@ export default function ImportScreen() {
   const { authFetch, localOnly } = useAuth(); const library = useLibrary();
   const [open, setOpen] = useState<ImportSource | null>(null); const [busy, setBusy] = useState<ImportSource | null>(null); const [progress, setProgress] = useState(''); const [result, setResult] = useState<{ text: string; error: boolean } | null>(null);
   const run = async (source: ImportSource) => {
-    if (busy) return; setResult(null);
+    if (busy) return; setResult(null); setBusy(source); setProgress('Choose a file…');
     try {
-      const picked = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'public.json', '*/*'], multiple: false, copyToCacheDirectory: true });
+      const picked = await pickDocument({ type: ['application/json', 'public.json', '*/*'], multiple: false, copyToCacheDirectory: false });
       if (picked.canceled) return;
       const asset = picked.assets[0];
       if ((asset.size || 0) > MAX_BYTES) throw new Error('This file is larger than 200 MB, which is too big to import on a phone.');

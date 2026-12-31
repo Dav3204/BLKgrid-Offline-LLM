@@ -1,0 +1,79 @@
+✔ automatic rules identify own name/preferences/projects, reject obvious secrets and sensitive facts (47.774445ms)
+✖ automatic rules reject multiline quotes and attachment-like input (8.934464ms)
+✖ automatic rules reject actual phone/contact PII without labels (7.061323ms)
+✔ global picker rejects concurrent photos/documents; cancel/error releases lock (11.612367ms)
+✔ text/CSV >200KB read bounded and composed <=12000; ZIP/binary/cancel/15GiB metadata (51.740338ms)
+✔ 20 images processed sequentially; zero-room rejected; base64 cap (10.5372ms)
+✔ entitlement absent/owner/expired/future/lifetime/revocation guards (4.338407ms)
+✔ auth snapshot bound to SHA256 token; clear removes both formats (8.193562ms)
+✔ browser URL/source guards strip private query/fragment and refuse invalid schemes/ports (3.068433ms)
+✔ cloud memory prompt includes context transiently; ONLY original typed text learned (39.995635ms)
+✔ local memory prompt augmentation; original input only, not page/file/assistant (20.878736ms)
+✔ speech playback cancellation cleans up and playback errors reject (7.128439ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 10
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 417.312945
+
+✖ failing tests:
+
+test at tests/reliability13.cjs:33:1
+✖ automatic rules reject multiline quotes and attachment-like input (8.934464ms)
+  AssertionError [ERR_ASSERTION]: Quote from a website:
+  I prefer sunny weather
+  + actual - expected
+  
+  + [
+  +   {
+  +     key: 'preference:i prefer sunny weather',
+  +     text: 'I prefer sunny weather'
+  +   }
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (/app/frontend/tests/reliability13.cjs:35:125)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ { key: 'preference:i prefer sunny weather', text: 'I prefer sunny weather' } ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/reliability13.cjs:37:1
+✖ automatic rules reject actual phone/contact PII without labels (7.061323ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   {
+  +     key: 'preference:i prefer calls at +1 (201) 555-0100',
+  +     text: 'I prefer calls at +1 (201) 555-0100'
+  +   }
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (/app/frontend/tests/reliability13.cjs:39:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ { key: 'preference:i prefer calls at +1 (201) 555-0100', text: 'I prefer calls at +1 (201) 555-0100' } ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
