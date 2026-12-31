@@ -1,4 +1,4 @@
-<p align="center"><img src="icon.jpg" width="120" alt="BLKgrid app icon"></p>
+<p align="center"><img src="icon.png" width="120" alt="BLKgrid app icon"></p>
 
 <h1 align="center">BLKgrid</h1>
 
