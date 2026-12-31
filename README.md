@@ -1,4 +1,4 @@
-<p align="center"><img src="screenshots/icon.jpg" width="120" alt="BLKgrid app icon"></p>
+<p align="center"><img src="icon.jpg" width="120" alt="BLKgrid app icon"></p>
 
 <h1 align="center">BLKgrid</h1>
 
@@ -9,9 +9,9 @@
 BLKgrid runs large language models (LLMs) directly on your iPhone, in a familiar ChatGPT-style interface. Chat by text or voice, keep useful details in memory, and go online only when you choose to.
 
 <p align="center">
-  <img src="screenshots/home.jpg" width="30%" alt="Chat home screen">
-  <img src="screenshots/models.jpg" width="30%" alt="Offline models screen">
-  <img src="screenshots/voice.jpg" width="30%" alt="Voice chat screen">
+  <img src="home.jpg" width="30%" alt="Chat home screen">
+  <img src="models.jpg" width="30%" alt="Offline models screen">
+  <img src="voice.jpg" width="30%" alt="Voice chat screen">
 </p>
 
 ## Offline models
@@ -33,9 +33,9 @@ Search with DuckDuckGo (no key needed), save your favorite sites and bring a web
 BLKgrid can remember your preferences and projects across chats, with up to 60 saved details stored encrypted on your device. Sensitive details are filtered out. You can turn memory off or forget everything. In cloud chats, selected memories are sent to your chosen AI provider.
 
 <p align="center">
-  <img src="screenshots/browser.jpg" width="30%" alt="Built-in browser">
-  <img src="screenshots/memory.jpg" width="30%" alt="Memory screen">
-  <img src="screenshots/attachments.jpg" width="30%" alt="Add to message menu">
+  <img src="browser.jpg" width="30%" alt="Built-in browser">
+  <img src="memory.jpg" width="30%" alt="Memory screen">
+  <img src="attachments.jpg" width="30%" alt="Add to message menu">
 </p>
 
 ## More
@@ -46,7 +46,7 @@ BLKgrid can remember your preferences and projects across chats, with up to 60 s
 - **Make it yours:** Custom instructions, light and dark modes, text size, creativity and reply length.
 - **Engine controls:** Tune CPU threads, performance and conversation memory.
 
-<p align="center"><img src="screenshots/engine.jpg" width="30%" alt="On-device engine settings"></p>
+<p align="center"><img src="engine.jpg" width="30%" alt="On-device engine settings"></p>
 
 ## Privacy
 
