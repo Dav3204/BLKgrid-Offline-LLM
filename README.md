@@ -63,11 +63,11 @@ Model files, on-device chats and your API keys stay on your phone, encrypted. Cl
 
 ## Getting started
 
-1. Install BLKgrid: [App Store link]
+1. Install BLKgrid: (TestFlight only right now)
 2. Open **Models** and download one. Start small if you're unsure.
 3. Start chatting.
 
-Requires iOS [minimum version] or later.
+Requires iOS 16.4 or later.
 
 ## Support
 
